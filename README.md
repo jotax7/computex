@@ -4,14 +4,14 @@
 
 **Dynamic pricing for idle GPU capacity**
 
-ComputeX helps small GPU hosts price idle capacity. It forecasts demand and recommends bounded hourly rates, tested against fixed pricing on the same requests.
+ComputeX is revenue management for small GPU hosts: it forecasts demand and recommends bounded hourly prices, tested against fixed pricing on identical bookings.
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Dependencies: stdlib only](https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen.svg)](https://docs.python.org/3/library/)
 [![Tests: pytest](https://img.shields.io/badge/tests-pytest-informational.svg)](https://docs.pytest.org/)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Assumptions](#assumptions--limitations) · [Roadmap](#roadmap)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Metrics](#metrics) · [Assumptions](#assumptions--limitations) · [Roadmap](#roadmap)
 
 </div>
 
@@ -26,6 +26,10 @@ ComputeX helps small GPU hosts price idle capacity. It forecasts demand and reco
 ## Why it exists
 
 Small GPU hosts either leave capacity idle when demand drops or underprice when it fills up. ComputeX recommends a price per GPU-hour within the operator's floor and ceiling, and shows why it moved it.
+
+## Why not just list on a marketplace
+
+A listing publishes a price, but someone still has to decide which price and when to change it. ComputeX is the decision layer for hosts who already own GPUs, not another marketplace; it needs no liquidity or network to be useful.
 
 ## How it works
 
@@ -42,6 +46,14 @@ flowchart LR
 | **Sees** | Current inventory and cost | Past arrivals, past rejections, current occupancy |
 | **Decides** | One constant rate per GPU-hour | Hourly rate within floor and ceiling, with a reason |
 
+## Metrics
+
+- **Profit after costs**: revenue from accepted bookings minus the cost per occupied GPU-hour, counted only for hours inside the horizon.
+- **Profit per available GPU-hour**: profit after costs divided by available capacity (inventory × horizon).
+- **RevPAGH**: revenue divided by available capacity (inventory × horizon), i.e. revenue per available GPU-hour.
+- **Idle capacity**: available GPU-hours not occupied inside the horizon, shown in GPU-hours and as a percentage of available capacity.
+- **Left on the table**: for accepted requests, the sum of (max_price − price paid) × hours inside the horizon; willingness to pay above the charged price.
+
 ## Fair comparison guarantees
 
 - [x] Same requests for both strategies
@@ -49,6 +61,13 @@ flowchart LR
 - [x] Same input gives the same result
 - [x] A GPU can't be booked twice for overlapping hours
 - [x] Prices always within floor and ceiling
+
+Verified by tests (run `pytest -v`):
+
+- `test_no_overlap` — no GPU is booked twice for overlapping hours.
+- `test_determinism` — same seed gives the same requests and results.
+- `test_floor_ceiling` (plus the adaptive bounds tests) — prices always stay within floor and ceiling.
+- `test_no_look_ahead` — perturbing future requests never changes past prices.
 
 ## Quick start
 
@@ -71,17 +90,18 @@ computex/
   pricers.py     # Pricer protocol, FixedPricer and AdaptivePricer
   params.py      # tuned parameters from the grid search
   tune.py        # tuning script (seeds 1-20)
-  evaluate.py    # held-out evaluation (seeds 100-199)
+  evaluate.py    # held-out evaluation (seeds 200-299) with cached aggregates
+  sweep.py       # demand sensitivity sweep (seeds 200-229) with cache
   sim.py         # end-to-end simulator and booking ledger
   report.py      # writes web/data.js
-  __main__.py    # CLI: build, run, tune, evaluate
+  __main__.py    # CLI: build, run, tune, evaluate, sweep
 web/
   index.html     # static dashboard shell
-  style.css      # CSS variables and reset
-  app.js         # reads window.DATA and renders cards and tabs
+  style.css      # dark neutral theme and component styles
+  app.js         # reads window.DATA and renders cards, SVG charts and playback
   data.js        # generated data file
 tests/
-  test_smoke.py  # smoke test and pending test placeholders
+  test_smoke.py  # smoke, overlap, determinism, bounds, look-ahead and metric tests
 README.md
 .gitignore
 ```
@@ -99,6 +119,8 @@ Held-out evaluation, seeds 200-299 (100 seeds), fixed baseline = 2.40. Values ar
 
 ComputeX wins on profit after costs in 61/100 steady seeds and 81/100 spike seeds, and beats the tuned fixed baseline on mean profit in both scenarios under these assumptions.
 
+Demand sensitivity sweep (seeds 200-229, tuned at 1.0x demand and not re-tuned per level): ComputeX crosses the fixed baseline around 0.83x demand in steady (fixed utilization ~57.8%) and around 0.72x in spike (~54.2%). At 0.6x demand it trails slightly (-0.59% steady, -0.72% spike).
+
 ## Assumptions & limitations
 
 - Demand is generated from a seeded model. Results show how the engine behaves under those assumptions, not real-world margin gains.
@@ -114,7 +136,7 @@ ComputeX wins on profit after costs in 61/100 steady seeds and 81/100 spike seed
 - [x] Project skeleton
 - [x] Demand + bookings
 - [x] Adaptive engine
-- [ ] Web charts + Play
+- [x] Web charts + Play
 - [ ] Demo video
 
 ---

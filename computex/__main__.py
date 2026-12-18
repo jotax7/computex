@@ -12,6 +12,7 @@ from .params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
 from .pricers import AdaptivePricer, FixedPricer
 from .report import SCENARIOS, build_data, write_data_js
 from .sim import run
+from .sweep import run_sweep
 from .tune import run_tuning
 
 # Default path for the JSON written by the `run` subcommand.
@@ -39,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # `evaluate`: held-out evaluation on seeds 100-199.
     subparsers.add_parser("evaluate", help="evaluate on held-out seeds 100-199")
+
+    # `sweep`: demand sensitivity sweep on seeds 200-229 (no re-tuning).
+    subparsers.add_parser("sweep", help="demand sensitivity sweep (seeds 200-229)")
 
     args = parser.parse_args(argv)
 
@@ -95,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "evaluate":
         return run_evaluate()
+
+    if args.command == "sweep":
+        return run_sweep()
 
     return 1
 

@@ -44,6 +44,7 @@
             <div class="metric-value-row">
               <span class="metric-value" id="fixed-profit">—</span>
             </div>
+            <div class="metric-sub" id="fixed-profit-per-hour">—</div>
             <div class="metric-live" id="fixed-live" hidden>
               Booked so far <span class="live-value" id="fixed-booked">$0.00</span>
             </div>
@@ -63,6 +64,17 @@
             </div>
             <div class="metric-split" id="fixed-rejected-split">—</div>
           </div>
+
+          <div class="card-extra">
+            <div class="extra-item">
+              <span class="extra-label">Idle capacity</span>
+              <span class="extra-value" id="fixed-idle">—</span>
+            </div>
+            <div class="extra-item">
+              <span class="extra-label" title="What customers would have paid on top of the price they got">Left on the table</span>
+              <span class="extra-value" id="fixed-left">—</span>
+            </div>
+          </div>
         </article>
 
         <article class="card card-computex">
@@ -77,6 +89,7 @@
               <span class="metric-value" id="computex-profit">—</span>
               <span class="delta" id="computex-profit-delta"></span>
             </div>
+            <div class="metric-sub" id="computex-profit-per-hour">—</div>
             <div class="metric-live" id="computex-live" hidden>
               Booked so far <span class="live-value" id="computex-booked">$0.00</span>
             </div>
@@ -97,6 +110,17 @@
               <span class="delta" id="computex-rejected-delta"></span>
             </div>
             <div class="metric-split" id="computex-rejected-split">—</div>
+          </div>
+
+          <div class="card-extra">
+            <div class="extra-item">
+              <span class="extra-label">Idle capacity</span>
+              <span class="extra-value" id="computex-idle">—</span>
+            </div>
+            <div class="extra-item">
+              <span class="extra-label" title="What customers would have paid on top of the price they got">Left on the table</span>
+              <span class="extra-value" id="computex-left">—</span>
+            </div>
           </div>
         </article>
       </section>
@@ -136,6 +160,18 @@
         <ol class="moves-list" id="moves-list"></ol>
       </section>
 
+      <!-- Demand sensitivity sweep: where ComputeX pays off -->
+      <section class="sweep" aria-label="Where ComputeX pays off">
+        <div class="section-head">
+          <h2>Where ComputeX pays off</h2>
+        </div>
+        <p class="sweep-takeaway" id="sweep-takeaway">—</p>
+        <div class="sweep-card">
+          <svg id="sweep-chart" class="sweep-svg" viewBox="0 0 1080 300" role="img" aria-label="ComputeX vs fixed profit difference by demand level"></svg>
+          <p class="sweep-caption">Parameters tuned at 1.0x demand, not re-tuned per level.</p>
+        </div>
+      </section>
+
       <!-- Held-out aggregates (closed by default) -->
       <section class="details-wrap">
         <details class="details">
@@ -152,6 +188,9 @@
                     <th>Spike-window profit (h 72–84)</th>
                     <th>GPU utilization</th>
                     <th>Rejected requests</th>
+                    <th>RevPAGH</th>
+                    <th>Idle GPU&#8209;h</th>
+                    <th>Left on table</th>
                     <th>Wins</th>
                   </tr>
                 </thead>

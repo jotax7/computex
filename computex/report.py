@@ -35,6 +35,12 @@ def _strategy_payload(result) -> dict:
         "rejected": result.rejected,
         "rejected_price": result.rejected_price,
         "rejected_capacity": result.rejected_capacity,
+        "revenue": round(result.revenue, 2),
+        "profit_per_available_gpu_hour": round(result.profit_per_available_gpu_hour, 4),
+        "revpagh": round(result.revpagh, 4),
+        "idle_gpu_hours": round(result.idle_gpu_hours, 2),
+        "idle_pct": round(result.idle_pct, 4),
+        "left_on_table": round(result.left_on_table, 2),
     }
 
 
@@ -79,10 +85,12 @@ def build_data(config: Config) -> dict:
     when params/seeds match, otherwise the evaluation is run and cached.
     The chart run uses config.seed; --seed only changes that chart run.
     """
-    # Imported lazily to avoid a circular import with evaluate.py.
+    # Imported lazily to avoid circular imports with evaluate.py / sweep.py.
     from .evaluate import get_aggregates
+    from .sweep import get_sweep
 
     aggregates = get_aggregates()
+    sweeps = get_sweep()
     scenarios = {}
     for scenario in SCENARIOS:
         # Each scenario gets its own config copy with the tuned fixed
@@ -92,6 +100,7 @@ def build_data(config: Config) -> dict:
         )
         payload = _scenario_payload(scenario_config)
         payload["aggregate"] = aggregates[scenario]
+        payload["sweep"] = sweeps[scenario]
         scenarios[scenario] = payload
 
     return {

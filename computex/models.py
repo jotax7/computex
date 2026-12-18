@@ -59,6 +59,15 @@ class RunResult:
     margin: float  # profit after costs (revenue - costs inside horizon)
     # Profit after costs contributed by requests arriving in each hour.
     margin_by_arrival_hour: tuple[float, ...]
+    revenue: float  # total revenue from accepted bookings inside horizon
+    # Profit divided by available GPU-hour capacity (inventory * horizon).
+    profit_per_available_gpu_hour: float
+    revpagh: float  # revenue divided by available GPU-hour capacity
+    idle_gpu_hours: float  # available GPU-hours not occupied inside horizon
+    idle_pct: float  # idle GPU-hours as a fraction of available GPU-hours
+    # Willingness-to-pay surplus of accepted requests:
+    # sum of (max_price - price_paid) * hours inside horizon.
+    left_on_table: float
     utilization: float  # average fraction of GPUs occupied (0..1)
     rejected: int  # total rejected requests
     rejected_price: int  # requests rejected because price > max_price

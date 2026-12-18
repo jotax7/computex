@@ -81,6 +81,20 @@
     return nice * mag;
   }
 
+  function niceAbs(value) {
+    // Smallest "nice" number >= value, used for the symmetric sweep axis.
+    if (value <= 0) return 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(value)));
+    const norm = value / mag;
+    let nice;
+    if (norm <= 1) nice = 1;
+    else if (norm <= 2) nice = 2;
+    else if (norm <= 2.5) nice = 2.5;
+    else if (norm <= 5) nice = 5;
+    else nice = 10;
+    return nice * mag;
+  }
+
   function priceTicks(lo, hi) {
     // Pick a clean step so the price axis shows about 3 grid lines.
     const candidates = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5];
@@ -112,6 +126,9 @@
     fixedRejectedSplit: document.getElementById("fixed-rejected-split"),
     fixedLive: document.getElementById("fixed-live"),
     fixedBooked: document.getElementById("fixed-booked"),
+    fixedProfitPerHour: document.getElementById("fixed-profit-per-hour"),
+    fixedIdle: document.getElementById("fixed-idle"),
+    fixedLeft: document.getElementById("fixed-left"),
     computexProfit: document.getElementById("computex-profit"),
     computexUtil: document.getElementById("computex-util"),
     computexRejected: document.getElementById("computex-rejected"),
@@ -121,7 +138,12 @@
     computexRejectedDelta: document.getElementById("computex-rejected-delta"),
     computexLive: document.getElementById("computex-live"),
     computexBooked: document.getElementById("computex-booked"),
+    computexProfitPerHour: document.getElementById("computex-profit-per-hour"),
+    computexIdle: document.getElementById("computex-idle"),
+    computexLeft: document.getElementById("computex-left"),
     cardsNote: document.getElementById("cards-note"),
+    sweepTakeaway: document.getElementById("sweep-takeaway"),
+    sweepChart: document.getElementById("sweep-chart"),
     svg: document.getElementById("chart"),
     chartWrap: document.getElementById("chart-wrap"),
     tooltip: document.getElementById("chart-tooltip"),
@@ -254,19 +276,29 @@
 
     // Fixed price card (gray, no delta chips).
     refs.fixedProfit.textContent = fmtMoney(fixed.margin);
+    refs.fixedProfitPerHour.textContent =
+      fmtMoney(fixed.profit_per_available_gpu_hour) + " per available GPU-hour";
     refs.fixedUtil.textContent = fmtPct(fixed.utilization);
     refs.fixedRejected.textContent = fmtInt(fixed.rejected);
     refs.fixedRejectedSplit.textContent =
       "by price " + fmtInt(fixed.rejected_price) +
       " · by capacity " + fmtInt(fixed.rejected_capacity);
+    refs.fixedIdle.textContent =
+      fmtInt(fixed.idle_gpu_hours) + " GPU-h · " + (fixed.idle_pct * 100).toFixed(1) + "%";
+    refs.fixedLeft.textContent = fmtMoney(fixed.left_on_table);
 
     // ComputeX card (accent) with delta chips vs fixed.
     refs.computexProfit.textContent = fmtMoney(cx.margin);
+    refs.computexProfitPerHour.textContent =
+      fmtMoney(cx.profit_per_available_gpu_hour) + " per available GPU-hour";
     refs.computexUtil.textContent = fmtPct(cx.utilization);
     refs.computexRejected.textContent = fmtInt(cx.rejected);
     refs.computexRejectedSplit.textContent =
       "by price " + fmtInt(cx.rejected_price) +
       " · by capacity " + fmtInt(cx.rejected_capacity);
+    refs.computexIdle.textContent =
+      fmtInt(cx.idle_gpu_hours) + " GPU-h · " + (cx.idle_pct * 100).toFixed(1) + "%";
+    refs.computexLeft.textContent = fmtMoney(cx.left_on_table);
 
     const profitPct = (cx.margin / fixed.margin - 1) * 100;
     const utilPct = (cx.utilization / fixed.utilization - 1) * 100;
@@ -942,10 +974,135 @@
   }
 
   // ============================================================
+  // Demand sensitivity sweep ("Where ComputeX pays off")
+  // ============================================================
+  function renderSweep(scenarioData) {
+    const sweep = scenarioData.sweep;
+    if (!sweep) {
+      refs.sweepTakeaway.textContent = "Sweep data is not available in this data file.";
+      refs.sweepChart.innerHTML = "";
+      return;
+    }
+
+    // One generated takeaway sentence from the break-even point.
+    const be = sweep.break_even;
+    if (be.status === "crossed") {
+      refs.sweepTakeaway.textContent =
+        "ComputeX pulls ahead once the fixed price runs above ~" +
+        Math.round(be.fixed_utilization * 100) + "% utilization (about " +
+        be.multiplier.toFixed(2) + "x demand).";
+    } else if (be.status === "always") {
+      refs.sweepTakeaway.textContent =
+        "ComputeX is ahead across the tested demand range, even at " +
+        be.multiplier.toFixed(1) + "x demand.";
+    } else {
+      const first = sweep.multipliers[0];
+      const last = sweep.multipliers[sweep.multipliers.length - 1];
+      refs.sweepTakeaway.textContent =
+        "ComputeX does not beat the fixed baseline anywhere in the tested " +
+        first.toFixed(1) + "x–" + last.toFixed(1) + "x demand range.";
+    }
+
+    // Hand-built SVG bar chart: x = demand level, y = profit diff %.
+    const SW_W = 1080;
+    const SW_H = 300;
+    const M = { left: 68, right: 30, top: 34, bottom: 66 };
+    const plotW = SW_W - M.left - M.right;
+    const plotH = SW_H - M.top - M.bottom;
+    const points = sweep.points;
+    const n = points.length;
+
+    const maxAbs = Math.max(
+      0.1,
+      Math.max.apply(null, points.map(function (p) { return Math.abs(p.profit_diff_pct); }))
+    );
+    const nice = niceAbs(maxAbs);
+    const yScale = function (v) {
+      return M.top + plotH / 2 - (v / nice) * (plotH / 2);
+    };
+
+    const parts = [];
+
+    // Unit label at top-left.
+    parts.push(
+      '<text class="sweep-unit" x="' + M.left + '" y="' + (M.top - 14) +
+      '">profit difference vs fixed (%)</text>'
+    );
+
+    // Horizontal grid lines and y-axis labels (symmetric around zero).
+    [-nice, -nice / 2, 0, nice / 2, nice].forEach(function (tick) {
+      const y = yScale(tick);
+      const cls = tick === 0 ? "sweep-zero" : "sweep-grid";
+      parts.push(
+        '<line class="' + cls + '" x1="' + M.left + '" x2="' + (M.left + plotW) +
+        '" y1="' + y.toFixed(2) + '" y2="' + y.toFixed(2) + '"></line>'
+      );
+      const label = tick === 0
+        ? "0%"
+        : (tick > 0 ? "+" : "") + (Math.round(tick * 100) / 100) + "%";
+      parts.push(
+        '<text class="sweep-axis-label" x="' + (M.left - 10) + '" y="' + (y + 3.5).toFixed(2) +
+        '" text-anchor="end">' + label + "</text>"
+      );
+    });
+
+    const slot = plotW / n;
+    const barW = Math.min(84, slot * 0.42);
+    const yZero = yScale(0);
+    const xLabelY = M.top + plotH + 24;
+    const xSubY = M.top + plotH + 41;
+
+    points.forEach(function (p, i) {
+      const cx = M.left + (i + 0.5) * slot;
+      const diff = p.profit_diff_pct;
+      const yVal = yScale(diff);
+      const barTop = Math.min(yVal, yZero);
+      const barH = Math.max(1.5, Math.abs(yZero - yVal));
+      const positive = diff >= 0;
+
+      parts.push(
+        '<rect class="' + (positive ? "sweep-bar-pos" : "sweep-bar-neg") + '" x="' +
+        (cx - barW / 2).toFixed(2) + '" y="' + barTop.toFixed(2) + '" width="' +
+        barW.toFixed(2) + '" height="' + barH.toFixed(2) + '" rx="3"></rect>'
+      );
+
+      // Value label above positive bars, below negative bars.
+      const valueY = positive ? barTop - 7 : barTop + barH + 14;
+      const valueText = (positive ? "+" : "") + diff.toFixed(2) + "%";
+      parts.push(
+        '<text class="' + (positive ? "sweep-value-pos" : "sweep-value-neg") + '" x="' +
+        cx.toFixed(2) + '" y="' + valueY.toFixed(2) + '" text-anchor="middle">' +
+        valueText + "</text>"
+      );
+
+      // Demand level label + fixed-price utilization under each bar.
+      parts.push(
+        '<text class="sweep-axis-label" x="' + cx.toFixed(2) + '" y="' + xLabelY +
+        '" text-anchor="middle">' + p.multiplier.toFixed(1) + "x</text>"
+      );
+      parts.push(
+        '<text class="sweep-axis-sub" x="' + cx.toFixed(2) + '" y="' + xSubY +
+        '" text-anchor="middle">fixed util ' + Math.round(p.fixed_utilization * 100) +
+        "%</text>"
+      );
+    });
+
+    refs.sweepChart.innerHTML = parts.join("");
+  }
+
+  // ============================================================
   // Details table (held-out aggregates)
   // ============================================================
-  function rangeText(stats, formatter) {
-    return formatter(stats.mean) + " [" + formatter(stats.min) + ", " + formatter(stats.max) + "]";
+  function setRangeCell(td, stats, formatter) {
+    // Mean on the first line, [min, max] muted on the second line.
+    td.textContent = "";
+    const mean = document.createElement("span");
+    mean.textContent = formatter(stats.mean);
+    const range = document.createElement("span");
+    range.className = "cell-range";
+    range.textContent = "[" + formatter(stats.min) + ", " + formatter(stats.max) + "]";
+    td.appendChild(mean);
+    td.appendChild(range);
   }
 
   function renderDetails() {
@@ -976,26 +1133,40 @@
         tr.appendChild(tdStrategy);
 
         const tdProfit = document.createElement("td");
-        tdProfit.textContent = rangeText(s.profit, fmtMoney);
+        setRangeCell(tdProfit, s.profit, fmtMoney);
         tr.appendChild(tdProfit);
 
         const tdSpike = document.createElement("td");
-        tdSpike.textContent = rangeText(s.spike_window_profit, fmtMoney);
+        setRangeCell(tdSpike, s.spike_window_profit, fmtMoney);
         tr.appendChild(tdSpike);
 
         const tdUtil = document.createElement("td");
-        tdUtil.textContent = rangeText(s.utilization, fmtPct);
+        setRangeCell(tdUtil, s.utilization, fmtPct);
         tr.appendChild(tdUtil);
 
         const tdRejected = document.createElement("td");
-        tdRejected.textContent = rangeText(s.rejected, function (v) {
+        setRangeCell(tdRejected, s.rejected, function (v) {
           return Number(v).toFixed(1);
         });
         tr.appendChild(tdRejected);
 
+        const tdRevpagh = document.createElement("td");
+        setRangeCell(tdRevpagh, s.revpagh, fmtMoney);
+        tr.appendChild(tdRevpagh);
+
+        const tdIdle = document.createElement("td");
+        setRangeCell(tdIdle, s.idle_gpu_hours, function (v) {
+          return fmtInt(v);
+        });
+        tr.appendChild(tdIdle);
+
+        const tdLeft = document.createElement("td");
+        setRangeCell(tdLeft, s.left_on_table, fmtMoney);
+        tr.appendChild(tdLeft);
+
         const tdWins = document.createElement("td");
         tdWins.textContent = strategyKey === "computex"
-          ? agg.wins + " / " + agg.n_seeds
+          ? agg.wins + " / " + agg.n_seeds
           : "—";
         tr.appendChild(tdWins);
 
@@ -1031,6 +1202,7 @@
     renderCards(scenarioData);
     renderMoves(scenarioData);
     buildChart(scenarioData);
+    renderSweep(scenarioData);
   }
 
   function setupTabs() {

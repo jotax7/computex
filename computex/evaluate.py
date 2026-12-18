@@ -57,12 +57,22 @@ def _aggregate(results: list) -> dict:
         "rejected": _stats([r.rejected for r in results]),
         "rejected_price": _stats([r.rejected_price for r in results]),
         "rejected_capacity": _stats([r.rejected_capacity for r in results]),
+        "revenue": _stats([r.revenue for r in results]),
+        "profit_per_available_gpu_hour": _stats(
+            [r.profit_per_available_gpu_hour for r in results], 4
+        ),
+        "revpagh": _stats([r.revpagh for r in results], 4),
+        "idle_gpu_hours": _stats([r.idle_gpu_hours for r in results]),
+        "idle_pct": _stats([r.idle_pct for r in results], 4),
+        "left_on_table": _stats([r.left_on_table for r in results]),
     }
 
 
 def _cache_key() -> str:
     """Hash of everything that affects the held-out aggregates."""
     payload = {
+        # Bump when the aggregate schema changes to invalidate old caches.
+        "cache_version": 2,
         "config": asdict(Config()),
         "fixed_price": TUNED_FIXED_PRICE,
         "adaptive": asdict(TUNED_ADAPTIVE),

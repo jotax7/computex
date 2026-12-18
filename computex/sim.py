@@ -75,6 +75,8 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
     rejections_by_hour: list[int] = []
 
     margin = 0.0
+    revenue = 0.0
+    left_on_table = 0.0
     # Profit contributed by requests arriving in each hour.
     margin_by_arrival_hour = [0.0] * horizon
     rejected_price = 0
@@ -132,6 +134,9 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
             occupied_hours = max(0, end_inside_horizon - t)
             booking_profit = (price - config.cost_per_gpu_hour) * occupied_hours
             margin += booking_profit
+            revenue += price * occupied_hours
+            # Surplus the customer would have paid above the charged price.
+            left_on_table += (request.max_price - price) * occupied_hours
             # Attribute this booking's profit to the hour it arrived in.
             margin_by_arrival_hour[t] += booking_profit
 
@@ -141,8 +146,11 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
         # Occupancy during hour t after processing hour t's arrivals.
         occupied_series.append(ledger.occupied_at(t))
 
+    available_gpu_hours = config.inventory * horizon
     total_occupied_hours = sum(occupied_series)
-    utilization = total_occupied_hours / (config.inventory * horizon)
+    utilization = total_occupied_hours / available_gpu_hours
+    idle_gpu_hours = available_gpu_hours - total_occupied_hours
+    idle_pct = idle_gpu_hours / available_gpu_hours
 
     return RunResult(
         hours=tuple(range(horizon)),
@@ -151,6 +159,12 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
         demand=tuple(demand_series),
         margin=margin,
         margin_by_arrival_hour=tuple(margin_by_arrival_hour),
+        revenue=revenue,
+        profit_per_available_gpu_hour=margin / available_gpu_hours,
+        revpagh=revenue / available_gpu_hours,
+        idle_gpu_hours=idle_gpu_hours,
+        idle_pct=idle_pct,
+        left_on_table=left_on_table,
         utilization=utilization,
         rejected=rejected_price + rejected_capacity,
         rejected_price=rejected_price,

@@ -78,6 +78,15 @@ def test_build_generates_data_js_with_expected_schema():
         for key in ["fixed", "computex"]:
             assert "profit" in aggregate[key]
             assert "spike_window_profit" in aggregate[key]
+            assert "revpagh" in aggregate[key]
+            assert "idle_gpu_hours" in aggregate[key]
+            assert "left_on_table" in aggregate[key]
+
+        # build also always includes the demand sensitivity sweep.
+        sweep = scenario["sweep"]
+        assert sweep["n_seeds"] == 30
+        assert [p["multiplier"] for p in sweep["points"]] == [0.6, 0.8, 1.0, 1.2, 1.4]
+        assert "break_even" in sweep
 
 
 def test_no_overlap():
@@ -312,3 +321,54 @@ def test_adaptive_holds_reference_without_surge_or_low_signal():
     decision_low = AdaptivePricer(cfg, params_discount).price(30, low_history)
     assert cfg.fixed_price * (1.0 - params_discount.discount_max) <= decision_low.price
     assert decision_low.price < cfg.fixed_price
+
+
+def test_new_metrics_consistency():
+    """Idle/revenue/profit identities hold for both strategies and scenarios."""
+    for scenario in ["steady", "spike"]:
+        cfg = Config(seed=7, scenario=scenario, fixed_price=TUNED_FIXED_PRICE)
+        requests = generate_requests(cfg)
+        available = cfg.inventory * cfg.horizon_hours
+        for pricer in [FixedPricer(cfg), AdaptivePricer(cfg, TUNED_ADAPTIVE)]:
+            result = run(cfg, requests, pricer)
+            occupied = sum(result.occupied)
+            assert result.idle_gpu_hours + occupied == pytest.approx(available)
+            assert result.idle_pct == pytest.approx(result.idle_gpu_hours / available)
+            assert result.revenue - cfg.cost_per_gpu_hour * occupied == pytest.approx(
+                result.margin
+            )
+            assert result.profit_per_available_gpu_hour == pytest.approx(
+                result.margin / available
+            )
+            assert result.revpagh == pytest.approx(result.revenue / available)
+            assert result.left_on_table >= 0.0
+
+
+def test_left_on_table_zero_when_max_price_equals_price():
+    """No surplus when every accepted request pays exactly its max_price."""
+    cfg = Config(inventory=2, horizon_hours=5, fixed_price=2.5)
+    requests = [
+        Request(arrival_hour=0, duration_h=2, max_price=cfg.fixed_price),
+        Request(arrival_hour=1, duration_h=1, max_price=cfg.fixed_price),
+    ]
+    result = run(cfg, requests, FixedPricer(cfg))
+    assert result.rejected == 0
+    assert result.left_on_table == pytest.approx(0.0)
+
+    # Higher willingness to pay leaves the surplus on the table.
+    requests_high = [Request(arrival_hour=0, duration_h=2, max_price=4.0)]
+    result_high = run(cfg, requests_high, FixedPricer(cfg))
+    assert result_high.left_on_table == pytest.approx((4.0 - cfg.fixed_price) * 2)
+
+
+def test_sweep_deterministic():
+    """Sweep produces identical results for the same seeds."""
+    from computex.sweep import compute_sweep
+
+    kwargs = {"seeds": range(200, 203), "multipliers": [0.8, 1.0, 1.2]}
+    first = compute_sweep(**kwargs)
+    second = compute_sweep(**kwargs)
+    assert first == second
+    assert set(first) == {"steady", "spike"}
+    assert len(first["steady"]["points"]) == 3
+    assert "break_even" in first["steady"]
