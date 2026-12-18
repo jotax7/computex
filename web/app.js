@@ -159,6 +159,10 @@
     computexIdle: document.getElementById("computex-idle"),
     computexLeft: document.getElementById("computex-left"),
     cardsNote: document.getElementById("cards-note"),
+    headroom: document.getElementById("headroom"),
+    headroomLabel: document.getElementById("headroom-label"),
+    headroomFill: document.getElementById("headroom-fill"),
+    headroomMarker: document.getElementById("headroom-marker"),
     sweepTakeaway: document.getElementById("sweep-takeaway"),
     sweepChart: document.getElementById("sweep-chart"),
     svg: document.getElementById("chart"),
@@ -347,6 +351,29 @@
     // Show the trade-off note only when profit is up and utilization is down.
     const showNote = cx.margin > fixed.margin && cx.utilization < fixed.utilization;
     refs.cardsNote.hidden = !showNote;
+  }
+
+  function renderHeadroom(scenarioData) {
+    const agg = scenarioData.aggregate;
+    // Hide the gauge when the hindsight benchmark is missing or not tight.
+    if (
+      !agg ||
+      !agg.hindsight ||
+      agg.benchmark_not_tight ||
+      agg.headroom_captured === null ||
+      agg.headroom_captured === undefined
+    ) {
+      refs.headroom.hidden = true;
+      return;
+    }
+    const captured = agg.headroom_captured;
+    const position = Math.max(0, Math.min(1, captured));
+    refs.headroom.hidden = false;
+    refs.headroomLabel.textContent =
+      "ComputeX captures " + (captured * 100).toFixed(1).replace(/\.0$/, "") +
+      "% of the headroom";
+    refs.headroomFill.style.width = (position * 100).toFixed(1) + "%";
+    refs.headroomMarker.style.left = (position * 100).toFixed(1) + "%";
   }
 
   // ============================================================
@@ -1237,6 +1264,62 @@
         refs.detailsBody.appendChild(tr);
       });
 
+      // Hindsight benchmark row (experiment only, not a product strategy).
+      if (agg.hindsight) {
+        const hs = agg.hindsight;
+        const trHindsight = document.createElement("tr");
+        trHindsight.className = "hindsight-row";
+
+        const tdScenario = document.createElement("td");
+        tdScenario.textContent = capitalize(scenario);
+        trHindsight.appendChild(tdScenario);
+
+        const tdStrategy = document.createElement("td");
+        const cell = document.createElement("span");
+        cell.className = "strategy-cell";
+        cell.textContent = "Hindsight benchmark";
+        tdStrategy.appendChild(cell);
+        trHindsight.appendChild(tdStrategy);
+
+        const tdProfit = document.createElement("td");
+        setRangeCell(tdProfit, hs.profit, fmtMoney);
+        trHindsight.appendChild(tdProfit);
+
+        const tdSpike = document.createElement("td");
+        setRangeCell(tdSpike, hs.spike_window_profit, fmtMoney);
+        trHindsight.appendChild(tdSpike);
+
+        const tdUtil = document.createElement("td");
+        setRangeCell(tdUtil, hs.utilization, fmtPct);
+        trHindsight.appendChild(tdUtil);
+
+        const tdRejected = document.createElement("td");
+        setRangeCell(tdRejected, hs.rejected, function (v) {
+          return Number(v).toFixed(1);
+        });
+        trHindsight.appendChild(tdRejected);
+
+        const tdRevpagh = document.createElement("td");
+        setRangeCell(tdRevpagh, hs.revpagh, fmtMoney);
+        trHindsight.appendChild(tdRevpagh);
+
+        const tdIdle = document.createElement("td");
+        setRangeCell(tdIdle, hs.idle_gpu_hours, function (v) {
+          return fmtInt(v);
+        });
+        trHindsight.appendChild(tdIdle);
+
+        const tdLeft = document.createElement("td");
+        setRangeCell(tdLeft, hs.left_on_table, fmtMoney);
+        trHindsight.appendChild(tdLeft);
+
+        const tdWins = document.createElement("td");
+        tdWins.textContent = "—";
+        trHindsight.appendChild(tdWins);
+
+        refs.detailsBody.appendChild(trHindsight);
+      }
+
       // Paired difference row (ComputeX - fixed) with 95% CI and verdict.
       const paired = DATA.scenarios[scenario].paired;
       if (paired) {
@@ -1260,9 +1343,13 @@
 
         const tdPair = document.createElement("td");
         tdPair.colSpan = 8;
-        tdPair.textContent =
+        let pairText =
           pairedText("Profit", paired.profit) + " · " +
           pairedText("Spike-window profit", paired.spike_window_profit);
+        if (paired.hindsight_profit) {
+          pairText += " · " + pairedText("Hindsight - fixed", paired.hindsight_profit);
+        }
+        tdPair.textContent = pairText;
         trPaired.appendChild(tdPair);
 
         refs.detailsBody.appendChild(trPaired);
@@ -1295,6 +1382,7 @@
 
     renderHeadline(scenarioData);
     renderCards(scenarioData);
+    renderHeadroom(scenarioData);
     renderMoves(scenarioData);
     buildChart(scenarioData);
     renderSweep(scenarioData);

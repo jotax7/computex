@@ -82,11 +82,17 @@ def test_build_generates_data_js_with_expected_schema():
             assert "idle_gpu_hours" in aggregate[key]
             assert "left_on_table" in aggregate[key]
 
+        # Hindsight benchmark totals and headroom live in the aggregate.
+        assert "hindsight" in aggregate
+        assert "headroom_captured" in aggregate
+        assert "benchmark_not_tight" in aggregate
+
         # Paired summaries (ComputeX - fixed) live under scenarios.<name>.paired.
         paired = scenario["paired"]
         assert paired["profit"]["n"] == 100
         assert paired["profit"]["verdict"] in {"ahead", "behind", "tie"}
         assert "spike_window_profit" in paired
+        assert "hindsight_profit" in paired
 
         # build also always includes the demand sensitivity sweep.
         sweep = scenario["sweep"]
@@ -411,3 +417,94 @@ def test_paired_summary_handmade_cases():
 
     # Deterministic for the same inputs.
     assert paired_summary([10] * 30, [12 + (i % 3) for i in range(30)]) == positive
+
+
+def test_snapshot_restore_and_existing_results_identical():
+    """Snapshot/restore is a pure copy and leaves existing results identical."""
+    cfg = Config(seed=5, horizon_hours=24, fixed_price=TUNED_FIXED_PRICE)
+    requests = generate_requests(cfg)
+    baseline = run(cfg, requests, FixedPricer(cfg))
+
+    class SnapshotSpy:
+        def __init__(self, inner):
+            self.inner = inner
+            self.snapshots = []
+
+        def set_snapshot(self, snapshot):
+            self.snapshots.append(snapshot)
+
+        def price(self, t, history):
+            return self.inner.price(t, history)
+
+    spy = SnapshotSpy(FixedPricer(cfg))
+    wrapped = run(cfg, requests, spy)
+    # Same result as without the snapshot hook.
+    assert wrapped == baseline
+    assert len(spy.snapshots) == cfg.horizon_hours
+    first = spy.snapshots[0]
+    assert first.hour == 0
+    assert first.request_cursor == 0
+    assert first.last_price == cfg.fixed_price
+    # Request cursor counts requests arriving in earlier hours.
+    t = 5
+    expected_cursor = sum(1 for r in requests if r.arrival_hour < t)
+    assert spy.snapshots[t].request_cursor == expected_cursor
+
+    # Ledger snapshot/restore round-trip.
+    ledger = Ledger(2)
+    ledger.allocate(0, 2)
+    snap = ledger.snapshot()
+    ledger.allocate(0, 4)
+    ledger.restore(snap)
+    assert ledger.bookings == [[(0, 2)], []]
+
+
+def test_foresight_respects_bounds_and_step_and_no_double_booking():
+    """ForesightPricer respects floor/ceiling/max step and never double books."""
+    from computex.oracle import ForesightPricer
+
+    cfg = Config(seed=7, scenario="spike", horizon_hours=48, fixed_price=TUNED_FIXED_PRICE)
+    requests = generate_requests(cfg)
+    result = run(cfg, requests, ForesightPricer(cfg, requests))
+
+    assert all(cfg.floor <= price <= cfg.ceiling for price in result.price)
+    previous = cfg.fixed_price
+    for price in result.price:
+        assert abs(price - previous) <= cfg.max_step_pct * previous + 1e-9
+        previous = price
+    assert all(occupied <= cfg.inventory for occupied in result.occupied)
+
+
+def test_foresight_deterministic():
+    """ForesightPricer gives the same result for the same seed."""
+    from computex.oracle import ForesightPricer
+
+    cfg = Config(seed=7, horizon_hours=48, fixed_price=TUNED_FIXED_PRICE)
+    requests = generate_requests(cfg)
+    first = run(cfg, requests, ForesightPricer(cfg, requests))
+    second = run(cfg, requests, ForesightPricer(cfg, requests))
+    assert first == second
+
+
+def test_foresight_uses_future_requests():
+    """Changing future requests changes Foresight prices (it sees the future)."""
+    from computex.oracle import ForesightPricer
+
+    cfg = Config(
+        inventory=1, horizon_hours=60, fixed_price=TUNED_FIXED_PRICE
+    )
+    # One long low-WTP request at hour 30 that overlaps the later arrival.
+    base = [Request(arrival_hour=30, duration_h=12, max_price=cfg.fixed_price)]
+    # Add high-WTP requests arriving later (hour 40), long enough to be
+    # more valuable than the base request if capacity is kept free.
+    with_future = base + [
+        Request(arrival_hour=40, duration_h=20, max_price=cfg.ceiling)
+        for _ in range(3)
+    ]
+    base_result = run(cfg, base, ForesightPricer(cfg, base))
+    future_result = run(cfg, with_future, ForesightPricer(cfg, with_future))
+
+    # With perfect foresight, the hour-30 price changes before the future
+    # arrivals happen; AdaptivePricer cannot do this (test_no_look_ahead).
+    assert base_result.price[30] == cfg.fixed_price
+    assert future_result.price[30] > base_result.price[30]

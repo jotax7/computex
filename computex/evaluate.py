@@ -20,6 +20,7 @@ from pathlib import Path
 from .config import Config
 from .demand import SPIKE_END_HOUR, SPIKE_START_HOUR, generate_requests
 from .params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
+from .oracle import ForesightPricer
 from .pricers import AdaptivePricer, FixedPricer
 from .report import SCENARIOS, build_data, write_data_js
 from .sim import run
@@ -73,7 +74,7 @@ def _cache_key() -> str:
     """Hash of everything that affects the held-out aggregates."""
     payload = {
         # Bump when the aggregate schema changes to invalidate old caches.
-        "cache_version": 3,
+        "cache_version": 4,
         "config": asdict(Config()),
         "fixed_price": TUNED_FIXED_PRICE,
         "adaptive": asdict(TUNED_ADAPTIVE),
@@ -101,6 +102,7 @@ def _compute_aggregates() -> dict:
     for scenario in SCENARIOS:
         fixed_results = []
         adaptive_results = []
+        hindsight_results = []
         wins = ties = losses = 0
 
         for s in HELD_OUT_SEEDS:
@@ -111,8 +113,11 @@ def _compute_aggregates() -> dict:
             # Same requests for both strategies; new pricer instances per run.
             fixed_result = run(cfg, requests, FixedPricer(cfg))
             adaptive_result = run(cfg, requests, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+            # Hindsight benchmark: experiment only, sees the full request list.
+            hindsight_result = run(cfg, requests, ForesightPricer(cfg, requests))
             fixed_results.append(fixed_result)
             adaptive_results.append(adaptive_result)
+            hindsight_results.append(hindsight_result)
 
             # Count on profit after costs.
             if adaptive_result.margin > fixed_result.margin:
@@ -126,14 +131,32 @@ def _compute_aggregates() -> dict:
         # for profit from requests arriving in the spike window.
         fixed_margins = [r.margin for r in fixed_results]
         cx_margins = [r.margin for r in adaptive_results]
+        hindsight_margins = [r.margin for r in hindsight_results]
         fixed_spike = [_spike_window_profit(r) for r in fixed_results]
         cx_spike = [_spike_window_profit(r) for r in adaptive_results]
+
+        # Headroom captured: fraction of (hindsight - fixed) gained by ComputeX.
+        mean_fixed = sum(fixed_margins) / len(fixed_margins)
+        mean_cx = sum(cx_margins) / len(cx_margins)
+        mean_hindsight = sum(hindsight_margins) / len(hindsight_margins)
+        denominator = mean_hindsight - mean_fixed
+        # Guard: if hindsight is not above ComputeX (or no headroom at all),
+        # flag the benchmark as not tight and do NOT compute a percentage.
+        if mean_hindsight <= mean_cx or denominator <= 0:
+            benchmark_not_tight = True
+            headroom_captured = None
+        else:
+            benchmark_not_tight = False
+            headroom_captured = round((mean_cx - mean_fixed) / denominator, 4)
 
         aggregates[scenario] = {
             "held_out_seeds": f"{HELD_OUT_SEEDS.start}-{HELD_OUT_SEEDS.stop - 1}",
             "n_seeds": len(HELD_OUT_SEEDS),
             "fixed": _aggregate(fixed_results),
             "computex": _aggregate(adaptive_results),
+            "hindsight": _aggregate(hindsight_results),
+            "headroom_captured": headroom_captured,
+            "benchmark_not_tight": benchmark_not_tight,
             "wins": wins,
             "ties": ties,
             "losses": losses,
@@ -141,6 +164,10 @@ def _compute_aggregates() -> dict:
                 "profit": _round_paired(paired_summary(fixed_margins, cx_margins)),
                 "spike_window_profit": _round_paired(
                     paired_summary(fixed_spike, cx_spike)
+                ),
+                # Hindsight - fixed paired difference with its 95% CI.
+                "hindsight_profit": _round_paired(
+                    paired_summary(fixed_margins, hindsight_margins)
                 ),
             },
         }
@@ -186,6 +213,7 @@ def _print_table(aggregates: dict) -> None:
         for name, agg, wins_text in (
             ("fixed", agg_scenario["fixed"], ""),
             ("computex", agg_scenario["computex"], f"{agg_scenario['wins']}/{agg_scenario['n_seeds']}"),
+            ("hindsight", agg_scenario["hindsight"], "—"),
         ):
             profit = agg["profit"]
             spike_profit = agg["spike_window_profit"]
@@ -220,6 +248,28 @@ def _print_table(aggregates: dict) -> None:
                 f"({pair['mean_diff_pct']:+.2f}% "
                 f"[95% CI {pair['ci_low_pct']:+.2f}% to {pair['ci_high_pct']:+.2f}%]), "
                 f"wins {pair['wins']}/{pair['n']} -> {pair['verdict']}"
+            )
+
+        # Paired hindsight - fixed difference with its 95% CI.
+        hp = agg_scenario["paired"]["hindsight_profit"]
+        print(
+            f"  {scenario} paired hindsight profit: "
+            f"{hp['mean_diff']:+.2f} "
+            f"[95% CI {hp['ci_low']:+.2f} to {hp['ci_high']:+.2f}] "
+            f"({hp['mean_diff_pct']:+.2f}% "
+            f"[95% CI {hp['ci_low_pct']:+.2f}% to {hp['ci_high_pct']:+.2f}%]), "
+            f"wins {hp['wins']}/{hp['n']} -> {hp['verdict']}"
+        )
+
+        if agg_scenario["benchmark_not_tight"]:
+            print(
+                f"  {scenario} headroom_captured: benchmark_not_tight=true "
+                "(hindsight not above ComputeX; no percentage)"
+            )
+        else:
+            print(
+                f"  {scenario} headroom_captured: "
+                f"{agg_scenario['headroom_captured'] * 100:.1f}%"
             )
 
 
