@@ -4,11 +4,18 @@ Runs both strategies on the SAME requests for held-out seeds 200-299
 in both scenarios, aggregates mean/min/max metrics, prints a table and
 writes the aggregates into web/data.js under scenarios.<name>.aggregate.
 
+Aggregates are cached in a small gitignored file keyed by a hash of the
+tuned parameters, config and seed list, so `python -m computex build`
+can always include them without recomputing when nothing changed.
+
 Seeds 100-199 were used during the first iteration and are NOT used for
 the final numbers.
 """
 
-from dataclasses import replace
+import hashlib
+import json
+from dataclasses import asdict, replace
+from pathlib import Path
 
 from .config import Config
 from .demand import SPIKE_END_HOUR, SPIKE_START_HOUR, generate_requests
@@ -19,6 +26,9 @@ from .sim import run
 
 # Held-out seeds: never used during tuning (nor in the first iteration).
 HELD_OUT_SEEDS = range(200, 300)
+
+# Gitignored cache file for the held-out aggregates.
+CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "eval_cache.json"
 
 
 def _stats(values: list[float], digits: int = 2) -> dict:
@@ -50,20 +60,22 @@ def _aggregate(results: list) -> dict:
     }
 
 
-def evaluate(seed: int = 42) -> dict:
-    """Run the held-out evaluation, print the table and update data.js."""
+def _cache_key() -> str:
+    """Hash of everything that affects the held-out aggregates."""
+    payload = {
+        "config": asdict(Config()),
+        "fixed_price": TUNED_FIXED_PRICE,
+        "adaptive": asdict(TUNED_ADAPTIVE),
+        "seeds": [HELD_OUT_SEEDS.start, HELD_OUT_SEEDS.stop],
+    }
+    blob = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def _compute_aggregates() -> dict:
+    """Run both strategies on held-out seeds and return the aggregates."""
     base = Config()
     aggregates: dict[str, dict] = {}
-
-    print(
-        f"Held-out seeds {HELD_OUT_SEEDS.start}-{HELD_OUT_SEEDS.stop - 1} "
-        f"({len(HELD_OUT_SEEDS)} seeds), fixed price = {TUNED_FIXED_PRICE:.2f}"
-    )
-    print(
-        f"{'Scenario':<8} {'Strategy':<9} {'Profit mean [min, max]':<26} "
-        f"{'Spike-window profit mean [min, max]':<36} "
-        f"{'Util mean [min, max]':<24} {'Rejected mean (p/c)':<22} {'Wins'}"
-    )
 
     for scenario in SCENARIOS:
         fixed_results = []
@@ -89,22 +101,57 @@ def evaluate(seed: int = 42) -> dict:
             else:
                 losses += 1
 
-        fixed_agg = _aggregate(fixed_results)
-        adaptive_agg = _aggregate(adaptive_results)
-
         aggregates[scenario] = {
             "held_out_seeds": f"{HELD_OUT_SEEDS.start}-{HELD_OUT_SEEDS.stop - 1}",
             "n_seeds": len(HELD_OUT_SEEDS),
-            "fixed": fixed_agg,
-            "computex": adaptive_agg,
+            "fixed": _aggregate(fixed_results),
+            "computex": _aggregate(adaptive_results),
             "wins": wins,
             "ties": ties,
             "losses": losses,
         }
 
+    return aggregates
+
+
+def get_aggregates() -> dict:
+    """Return held-out aggregates, using the cache when params match."""
+    key = _cache_key()
+    if CACHE_PATH.exists():
+        try:
+            cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            if cached.get("key") == key and "aggregates" in cached:
+                return cached["aggregates"]
+        except (json.JSONDecodeError, OSError):
+            # Corrupt or unreadable cache: fall through and recompute.
+            pass
+
+    aggregates = _compute_aggregates()
+    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CACHE_PATH.write_text(
+        json.dumps({"key": key, "aggregates": aggregates}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return aggregates
+
+
+def _print_table(aggregates: dict) -> None:
+    """Print the held-out comparison table from already computed aggregates."""
+    print(
+        f"Held-out seeds {HELD_OUT_SEEDS.start}-{HELD_OUT_SEEDS.stop - 1} "
+        f"({len(HELD_OUT_SEEDS)} seeds), fixed price = {TUNED_FIXED_PRICE:.2f}"
+    )
+    print(
+        f"{'Scenario':<8} {'Strategy':<9} {'Profit mean [min, max]':<26} "
+        f"{'Spike-window profit mean [min, max]':<36} "
+        f"{'Util mean [min, max]':<24} {'Rejected mean (p/c)':<22} {'Wins'}"
+    )
+
+    for scenario in SCENARIOS:
+        agg_scenario = aggregates[scenario]
         for name, agg, wins_text in (
-            ("fixed", fixed_agg, ""),
-            ("computex", adaptive_agg, f"{wins}/{len(HELD_OUT_SEEDS)}"),
+            ("fixed", agg_scenario["fixed"], ""),
+            ("computex", agg_scenario["computex"], f"{agg_scenario['wins']}/{agg_scenario['n_seeds']}"),
         ):
             profit = agg["profit"]
             spike_profit = agg["spike_window_profit"]
@@ -121,14 +168,19 @@ def evaluate(seed: int = 42) -> dict:
             )
 
         print(
-            f"  {scenario}: ComputeX wins {wins}, ties {ties}, loses {losses} "
-            f"out of {len(HELD_OUT_SEEDS)}"
+            f"  {scenario}: ComputeX wins {agg_scenario['wins']}, "
+            f"ties {agg_scenario['ties']}, loses {agg_scenario['losses']} "
+            f"out of {agg_scenario['n_seeds']}"
         )
 
-    # Update web/data.js (chart run seed 42) with the aggregates.
+
+def evaluate(seed: int = 42) -> dict:
+    """Print the held-out evaluation and write web/data.js (chart seed 42)."""
+    aggregates = get_aggregates()
+    _print_table(aggregates)
+
+    # build_data always includes the aggregates (via the same cache).
     data = build_data(Config(seed=seed))
-    for scenario in SCENARIOS:
-        data["scenarios"][scenario]["aggregate"] = aggregates[scenario]
     write_data_js(data)
     print("Wrote web/data.js with aggregate metrics")
     return aggregates

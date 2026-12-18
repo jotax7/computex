@@ -71,6 +71,14 @@ def test_build_generates_data_js_with_expected_schema():
         for change in scenario["strategies"]["computex"]["price_changes"]:
             assert set(change) == {"hour", "from", "to", "reason"}
 
+        # build always includes the held-out aggregates.
+        aggregate = scenario["aggregate"]
+        assert aggregate["held_out_seeds"] == "200-299"
+        assert aggregate["n_seeds"] == 100
+        for key in ["fixed", "computex"]:
+            assert "profit" in aggregate[key]
+            assert "spike_window_profit" in aggregate[key]
+
 
 def test_no_overlap():
     """A GPU is never booked twice for overlapping hours."""

@@ -73,7 +73,16 @@ def _scenario_payload(config: Config) -> dict:
 
 
 def build_data(config: Config) -> dict:
-    """Build the full dictionary serialized into web/data.js."""
+    """Build the full dictionary serialized into web/data.js.
+
+    Always includes the held-out aggregates: they come from the cache
+    when params/seeds match, otherwise the evaluation is run and cached.
+    The chart run uses config.seed; --seed only changes that chart run.
+    """
+    # Imported lazily to avoid a circular import with evaluate.py.
+    from .evaluate import get_aggregates
+
+    aggregates = get_aggregates()
     scenarios = {}
     for scenario in SCENARIOS:
         # Each scenario gets its own config copy with the tuned fixed
@@ -81,7 +90,9 @@ def build_data(config: Config) -> dict:
         scenario_config = replace(
             config, scenario=scenario, fixed_price=TUNED_FIXED_PRICE
         )
-        scenarios[scenario] = _scenario_payload(scenario_config)
+        payload = _scenario_payload(scenario_config)
+        payload["aggregate"] = aggregates[scenario]
+        scenarios[scenario] = payload
 
     return {
         "meta": {

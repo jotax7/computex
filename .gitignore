@@ -3,4 +3,5 @@ __pycache__/
 .venv/
 .pytest_cache/
 data/run.json
+data/eval_cache.json
 .DS_Store

@@ -81,6 +81,25 @@
     return nice * mag;
   }
 
+  function priceTicks(lo, hi) {
+    // Pick a clean step so the price axis shows about 3 grid lines.
+    const candidates = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5];
+    const rawStep = (hi - lo) / 3;
+    let step = candidates[candidates.length - 1];
+    for (let i = 0; i < candidates.length; i += 1) {
+      if (candidates[i] >= rawStep) {
+        step = candidates[i];
+        break;
+      }
+    }
+    const ticks = [];
+    const start = Math.ceil(lo / step) * step;
+    for (let value = start; value <= hi + 1e-9; value += step) {
+      ticks.push(Math.round(value * 100) / 100);
+    }
+    return ticks;
+  }
+
   // ---------- DOM references ----------
   const refs = {
     seedChip: document.getElementById("seed-chip"),
@@ -102,6 +121,7 @@
     computexRejectedDelta: document.getElementById("computex-rejected-delta"),
     computexLive: document.getElementById("computex-live"),
     computexBooked: document.getElementById("computex-booked"),
+    cardsNote: document.getElementById("cards-note"),
     svg: document.getElementById("chart"),
     chartWrap: document.getElementById("chart-wrap"),
     tooltip: document.getElementById("chart-tooltip"),
@@ -123,6 +143,7 @@
     chart: null, // geometry, scales and series for the active scenario
     // Playback / cursor state
     playing: false,
+    pausedMidway: false, // true when paused by the user during Play
     progressHours: 0, // 0..168 float while playing
     playhead: null, // hour 0..167 when live (play, pause or scrub)
     live: false, // true while playing, paused mid-run or scrubbed
@@ -139,10 +160,22 @@
   // ============================================================
   // Headline + cards
   // ============================================================
-  function renderHeadline(agg) {
+  function renderHeadline(scenarioData) {
+    const agg = scenarioData.aggregate;
     if (!agg) {
-      refs.headline.textContent = "Dynamic pricing for idle GPU capacity";
-      refs.subheadline.textContent = "Held-out aggregates are not available in this data file.";
+      // Fallback: describe THIS chart run from its own margins.
+      const fixedMargin = scenarioData.strategies.fixed.margin;
+      const cxMargin = scenarioData.strategies.computex.margin;
+      const runPct = (cxMargin / fixedMargin - 1) * 100;
+      if (runPct >= 0) {
+        refs.headline.textContent =
+          "In this run, ComputeX earned +" + runPct.toFixed(1) + "% vs fixed price.";
+      } else {
+        refs.headline.textContent =
+          "In this run, ComputeX trailed fixed price by " + Math.abs(runPct).toFixed(1) + "%.";
+      }
+      refs.subheadline.textContent =
+        "Chart run only; held-out aggregates are not available in this data file.";
       return;
     }
 
@@ -199,14 +232,19 @@
     refs.subheadline.textContent = sub;
   }
 
-  function setDelta(el, pct, goodWhenPositive) {
-    el.classList.remove("delta-good", "delta-bad");
+  function setDelta(el, pct, colorize) {
+    // Green/red only for profit; other metrics stay neutral gray.
+    el.classList.remove("delta-good", "delta-bad", "delta-neutral");
     if (Math.abs(pct) < 0.05) {
+      el.classList.add("delta-neutral");
       el.textContent = "0.0%";
       return;
     }
-    const good = goodWhenPositive ? pct > 0 : pct < 0;
-    el.classList.add(good ? "delta-good" : "delta-bad");
+    if (colorize) {
+      el.classList.add(pct > 0 ? "delta-good" : "delta-bad");
+    } else {
+      el.classList.add("delta-neutral");
+    }
     el.textContent = fmtSignedPct(pct);
   }
 
@@ -234,8 +272,12 @@
     const utilPct = (cx.utilization / fixed.utilization - 1) * 100;
     const rejectedPct = (cx.rejected / fixed.rejected - 1) * 100;
     setDelta(refs.computexProfitDelta, profitPct, true);
-    setDelta(refs.computexUtilDelta, utilPct, true);
+    setDelta(refs.computexUtilDelta, utilPct, false);
     setDelta(refs.computexRejectedDelta, rejectedPct, false);
+
+    // Show the trade-off note only when profit is up and utilization is down.
+    const showNote = cx.margin > fixed.margin && cx.utilization < fixed.utilization;
+    refs.cardsNote.hidden = !showNote;
   }
 
   // ============================================================
@@ -350,9 +392,16 @@
       return PANELS.demand.top + PANELS.demand.height - (v / demandMax) * PANELS.demand.height;
     };
 
+    // Auto-fit the price axis to the data range of both strategies:
+    // ~10% padding on each side and a minimum visible span of $0.60.
     const allPrices = fixed.price.concat(cx.price);
-    const priceLo = Math.min(FLOOR, Math.min.apply(null, allPrices)) - 0.35;
-    const priceHi = Math.max(CEILING, Math.max.apply(null, allPrices)) + 0.35;
+    const dataMin = Math.min.apply(null, allPrices);
+    const dataMax = Math.max.apply(null, allPrices);
+    const priceSpan = Math.max(dataMax - dataMin, 0.6);
+    const priceMid = (dataMin + dataMax) / 2;
+    const pricePad = priceSpan * 0.1;
+    const priceLo = priceMid - priceSpan / 2 - pricePad;
+    const priceHi = priceMid + priceSpan / 2 + pricePad;
     const yPrice = function (v) {
       return PANELS.price.top + PANELS.price.height -
         ((v - priceLo) / (priceHi - priceLo)) * PANELS.price.height;
@@ -457,19 +506,51 @@
       );
     }
 
-    // --- Panel 2: Price lines + floor-ceiling band ---
+    // --- Panel 2: Price lines with auto-fit axis ---
     parts.push(panelTitle(PANELS.price));
-    parts.push(
-      '<rect class="band" x="' + MARGIN.left + '" y="' + yPrice(CEILING).toFixed(2) +
-      '" width="' + PLOT_W + '" height="' + (yPrice(FLOOR) - yPrice(CEILING)).toFixed(2) +
-      '" rx="2"></rect>'
-    );
-    parts.push(gridLine(yPrice(FLOOR), "$" + FLOOR.toFixed(2), PANELS.price));
-    parts.push(gridLine(yPrice(CEILING), "$" + CEILING.toFixed(2), PANELS.price));
-    parts.push(
-      '<text class="band-label" x="' + (MARGIN.left + PLOT_W - 4) + '" y="' +
-      (yPrice(CEILING) + 12).toFixed(2) + '" text-anchor="end">floor–ceiling band</text>'
-    );
+    priceTicks(priceLo, priceHi).forEach(function (tick) {
+      parts.push(gridLine(yPrice(tick), "$" + tick.toFixed(2), PANELS.price));
+    });
+
+    const floorInside = FLOOR >= priceLo && FLOOR <= priceHi;
+    const ceilingInside = CEILING >= priceLo && CEILING <= priceHi;
+
+    // Soft band only when at least one operator bound is inside the view.
+    if (floorInside || ceilingInside) {
+      const bandLow = Math.max(FLOOR, priceLo);
+      const bandHigh = Math.min(CEILING, priceHi);
+      if (bandHigh > bandLow) {
+        parts.push(
+          '<rect class="band" x="' + MARGIN.left + '" y="' + yPrice(bandHigh).toFixed(2) +
+          '" width="' + PLOT_W + '" height="' + (yPrice(bandLow) - yPrice(bandHigh)).toFixed(2) +
+          '" rx="2"></rect>'
+        );
+      }
+      if (floorInside && ceilingInside) {
+        parts.push(
+          '<text class="band-label" x="' + (MARGIN.left + PLOT_W - 4) + '" y="' +
+          (yPrice(CEILING) + 12).toFixed(2) + '" text-anchor="end">floor–ceiling band</text>'
+        );
+      }
+    }
+
+    // Bounds outside the visible range become small edge markers.
+    function edgeMarker(name, value, inside) {
+      if (inside) return "";
+      const above = value > priceHi;
+      const y = above
+        ? PANELS.price.top + 11
+        : PANELS.price.top + PANELS.price.height - 4;
+      const arrow = above ? "↑" : "↓";
+      return (
+        '<text class="edge-marker" x="' + (MARGIN.left + PLOT_W - 4) + '" y="' +
+        y.toFixed(2) + '" text-anchor="end">' + name + " $" + value.toFixed(2) +
+        " " + arrow + "</text>"
+      );
+    }
+    parts.push(edgeMarker("floor", FLOOR, floorInside));
+    parts.push(edgeMarker("ceiling", CEILING, ceilingInside));
+
     parts.push('<path class="line-fixed" d="' + pathFor(fixed.price, yPrice) + '"></path>');
     parts.push('<path class="line-computex" d="' + pathFor(cx.price, yPrice) + '"></path>');
     parts.push(endLabels(yPrice(fixed.price[n - 1]), yPrice(cx.price[n - 1])));
@@ -604,16 +685,13 @@
     refs.tooltip.hidden = true;
   }
 
-  function updateLive(hour) {
+  function updateBooked(hour) {
+    // "Booked so far" is only shown while Play is running or paused mid-way.
     const ch = state.chart;
-    if (!state.live || !ch) {
-      refs.fixedLive.hidden = true;
-      refs.computexLive.hidden = true;
-      refs.readout.hidden = true;
-      return;
-    }
-    refs.fixedLive.hidden = false;
-    refs.computexLive.hidden = false;
+    const show = ch && (state.playing || state.pausedMidway);
+    refs.fixedLive.hidden = !show;
+    refs.computexLive.hidden = !show;
+    if (!show) return;
     refs.fixedBooked.textContent = fmtMoney(ch.fixedPrefix[hour + 1]);
     refs.computexBooked.textContent = fmtMoney(ch.cxPrefix[hour + 1]);
   }
@@ -635,7 +713,7 @@
 
   function updateForHour(hour) {
     updateCursor(hour);
-    updateLive(hour);
+    updateBooked(hour);
     updateReadout(hour);
   }
 
@@ -710,6 +788,7 @@
     state.scrubbed = false;
     state.hoverHour = null;
     state.playing = true;
+    state.pausedMidway = false;
     state.lastBubbleHour = null;
     state.startTime = performance.now() - (state.progressHours / 168) * DURATION_MS;
     hideTooltip();
@@ -736,8 +815,10 @@
     }
 
     if (progress >= 168) {
-      // Finished: counters settle on the final week totals.
+      // Finished: hide the live counters; final totals stay in the big numbers.
       state.playing = false;
+      state.pausedMidway = false;
+      state.live = false;
       state.rafId = null;
       state.playhead = 167;
       state.progressHours = 168;
@@ -751,14 +832,18 @@
   function pausePlayback() {
     if (!state.playing) return;
     state.playing = false;
+    state.pausedMidway = true;
+    state.live = true;
     if (state.rafId !== null) cancelAnimationFrame(state.rafId);
     state.rafId = null;
     refs.playBtn.textContent = "Play";
     hideBubble();
+    updateBooked(state.playhead);
   }
 
   function stopPlayback() {
     state.playing = false;
+    state.pausedMidway = false;
     if (state.rafId !== null) cancelAnimationFrame(state.rafId);
     state.rafId = null;
     refs.playBtn.textContent = "Play";
@@ -772,6 +857,7 @@
     state.progressHours = 0;
     state.playhead = null;
     state.live = false;
+    state.pausedMidway = false;
     state.scrubbed = false;
     state.hoverHour = null;
     state.lastBubbleHour = null;
@@ -941,7 +1027,7 @@
     // Reset playback/cursor state for the new scenario.
     restartPlayback();
 
-    renderHeadline(scenarioData.aggregate);
+    renderHeadline(scenarioData);
     renderCards(scenarioData);
     renderMoves(scenarioData);
     buildChart(scenarioData);
