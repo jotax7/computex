@@ -3,76 +3,170 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ComputeX — Pricing simulator</title>
+  <title>ComputeX — Dynamic pricing for idle GPU capacity</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Header: title, active scenario, seed and simulated-demand badge -->
-  <header class="header">
-    <h1>ComputeX</h1>
-    <p class="header-meta">
-      Scenario: <strong id="scenario-label">—</strong>
-      · Seed: <strong id="seed-label">—</strong>
-    </p>
-    <span class="badge" id="simulated-badge">Simulated demand</span>
-  </header>
-
-  <main>
-    <!-- Tabs to switch between the two scenarios -->
-    <nav class="tabs" aria-label="Scenarios">
-      <button type="button" class="tab" data-scenario="steady" aria-pressed="true">Steady</button>
-      <button type="button" class="tab" data-scenario="spike" aria-pressed="false">Spike</button>
-    </nav>
-
-    <!-- Chart area: 3 panels (demand, price, occupancy) -->
-    <section class="charts" aria-label="Charts">
-      <div class="chart-panel" id="chart-demand">
-        <h2>Demand</h2>
-        <div class="chart-container" data-chart="demand">TODO: demand chart</div>
+  <div class="page">
+    <!-- Top bar: wordmark + subtitle on the left, scenario control and badges on the right -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="wordmark"><span class="wordmark-dot" aria-hidden="true"></span>ComputeX</div>
+        <p class="tagline">Dynamic pricing for idle GPU capacity</p>
       </div>
-      <div class="chart-panel" id="chart-price">
-        <h2>Price</h2>
-        <div class="chart-container" data-chart="price">TODO: price chart</div>
+      <div class="topbar-controls">
+        <div class="segmented" role="tablist" aria-label="Scenario">
+          <button type="button" class="segment" role="tab" data-scenario="steady" aria-selected="true">Steady</button>
+          <button type="button" class="segment" role="tab" data-scenario="spike" aria-selected="false">Spike</button>
+        </div>
+        <span class="chip" id="seed-chip">seed —</span>
+        <span class="badge"><span class="badge-dot" aria-hidden="true"></span>Simulated demand</span>
       </div>
-      <div class="chart-panel" id="chart-occupancy">
-        <h2>Occupancy</h2>
-        <div class="chart-container" data-chart="occupied">TODO: occupancy chart</div>
-      </div>
-    </section>
+    </header>
 
-    <!-- Comparison cards per strategy -->
-    <section class="strategies" aria-label="Strategies">
-      <article class="strategy-card" id="strategy-fixed">
-        <h2>Fixed price</h2>
-        <dl>
-          <dt>Profit after costs</dt>
-          <dd id="fixed-margin">—</dd>
-          <dt>GPUs occupied</dt>
-          <dd id="fixed-utilization">—</dd>
-          <dt>Rejected requests</dt>
-          <dd id="fixed-rejected">—</dd>
-        </dl>
-      </article>
+    <main>
+      <!-- Headline generated from the held-out aggregates of the active scenario -->
+      <section class="hero">
+        <h1 id="headline">—</h1>
+        <p class="hero-sub" id="subheadline">—</p>
+      </section>
 
-      <article class="strategy-card" id="strategy-computex">
-        <h2>ComputeX (adaptive)</h2>
-        <dl>
-          <dt>Profit after costs</dt>
-          <dd id="computex-margin">—</dd>
-          <dt>GPUs occupied</dt>
-          <dd id="computex-utilization">—</dd>
-          <dt>Rejected requests</dt>
-          <dd id="computex-rejected">—</dd>
-        </dl>
-      </article>
-    </section>
+      <!-- Strategy cards side by side (chart run, seed 42) -->
+      <section class="cards" aria-label="Strategy comparison">
+        <article class="card card-fixed">
+          <header class="card-head">
+            <div class="strategy-name"><span class="dot dot-fixed" aria-hidden="true"></span>Fixed price</div>
+            <span class="card-tag">Baseline</span>
+          </header>
 
-    <!-- Explanation of adaptive price moves -->
-    <section class="price-changes" aria-label="Why the price moved">
-      <h2>Why the price moved</h2>
-      <ul id="price-changes-list"></ul>
-    </section>
-  </main>
+          <div class="metric">
+            <div class="metric-label">Profit after costs</div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="fixed-profit">—</span>
+            </div>
+            <div class="metric-live" id="fixed-live" hidden>
+              Booked so far <span class="live-value" id="fixed-booked">$0.00</span>
+            </div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">GPUs in use</div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="fixed-util">—</span>
+            </div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">Rejected requests</div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="fixed-rejected">—</span>
+            </div>
+            <div class="metric-split" id="fixed-rejected-split">—</div>
+          </div>
+        </article>
+
+        <article class="card card-computex">
+          <header class="card-head">
+            <div class="strategy-name"><span class="dot dot-computex" aria-hidden="true"></span>ComputeX</div>
+            <span class="card-tag card-tag-accent">Adaptive</span>
+          </header>
+
+          <div class="metric">
+            <div class="metric-label">Profit after costs</div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="computex-profit">—</span>
+              <span class="delta" id="computex-profit-delta"></span>
+            </div>
+            <div class="metric-live" id="computex-live" hidden>
+              Booked so far <span class="live-value" id="computex-booked">$0.00</span>
+            </div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">GPUs in use</div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="computex-util">—</span>
+              <span class="delta" id="computex-util-delta"></span>
+            </div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">Rejected requests</div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="computex-rejected">—</span>
+              <span class="delta" id="computex-rejected-delta"></span>
+            </div>
+            <div class="metric-split" id="computex-rejected-split">—</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Chart block: 3 stacked SVG panels, play controls, tooltip and price bubble -->
+      <section class="chart-card" aria-label="Week overview">
+        <div class="chart-header">
+          <div>
+            <h2>Week at a glance</h2>
+            <p class="chart-sub" id="chart-sub">Hourly demand, price and GPUs in use across 168 hours.</p>
+          </div>
+          <div class="chart-controls">
+            <div class="live-readout" id="live-readout" hidden></div>
+            <button type="button" class="btn btn-primary" id="play-btn">Play</button>
+            <button type="button" class="btn btn-ghost" id="restart-btn">Restart</button>
+          </div>
+        </div>
+        <div class="chart-wrap" id="chart-wrap">
+          <svg id="chart" class="chart-svg" viewBox="0 0 1080 486" role="img" aria-label="Demand, price and occupancy over 168 hours"></svg>
+          <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+          <div class="price-bubble" id="price-bubble" hidden>
+            <div class="bubble-price" id="bubble-price"></div>
+            <div class="bubble-reason" id="bubble-reason"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Biggest ComputeX price moves -->
+      <section class="moves" aria-label="Why the price moved">
+        <div class="section-head">
+          <h2>Why the price moved</h2>
+          <p class="section-sub" id="moves-sub">—</p>
+        </div>
+        <ol class="moves-list" id="moves-list"></ol>
+      </section>
+
+      <!-- Held-out aggregates (closed by default) -->
+      <section class="details-wrap">
+        <details class="details">
+          <summary>Details</summary>
+          <div class="details-body">
+            <p class="details-note" id="details-note">—</p>
+            <div class="table-scroll">
+              <table class="details-table">
+                <thead>
+                  <tr>
+                    <th>Scenario</th>
+                    <th>Strategy</th>
+                    <th>Profit after costs</th>
+                    <th>Spike-window profit (h 72–84)</th>
+                    <th>GPU utilization</th>
+                    <th>Rejected requests</th>
+                    <th>Wins</th>
+                  </tr>
+                </thead>
+                <tbody id="details-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Demand is generated from a seeded model.
+        <a href="https://github.com/jotax7/computex#assumptions--limitations" target="_blank" rel="noopener noreferrer">Assumptions &amp; limitations</a>
+      </p>
+    </footer>
+  </div>
 
   <!-- data.js is loaded with <script> (no fetch) so the page opens by double click -->
   <script src="data.js"></script>

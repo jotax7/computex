@@ -17,7 +17,11 @@ ComputeX helps small GPU hosts price idle capacity. It forecasts demand and reco
 
 ## Screenshot
 
-<!-- TODO: add web/ screenshot or GIF of the Play run once the UI is done -->
+![ComputeX steady scenario](docs/screenshots/steady-1440x900.png)
+
+| Spike scenario | Play in progress |
+| --- | --- |
+| ![Spike scenario](docs/screenshots/spike-1440x900.png) | ![Play in progress](docs/screenshots/spike-play-1440x900.png) |
 
 ## Why it exists
 

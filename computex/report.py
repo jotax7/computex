@@ -27,9 +27,14 @@ def _strategy_payload(result) -> dict:
     return {
         "price": [round(price, 4) for price in result.price],
         "occupied": list(result.occupied),
+        # Profit booked by requests arriving in each hour (used by the
+        # web live counter and the spike-window metric).
+        "margin_by_arrival_hour": [round(m, 2) for m in result.margin_by_arrival_hour],
         "margin": round(result.margin, 2),
         "utilization": round(result.utilization, 4),
         "rejected": result.rejected,
+        "rejected_price": result.rejected_price,
+        "rejected_capacity": result.rejected_capacity,
     }
 
 
@@ -83,6 +88,10 @@ def build_data(config: Config) -> dict:
             "seed": config.seed,
             "scenarios": list(SCENARIOS),
             "simulated": True,
+            # Needed by the chart: capacity line and floor-ceiling band.
+            "inventory": config.inventory,
+            "floor": config.floor,
+            "ceiling": config.ceiling,
         },
         "scenarios": scenarios,
     }
