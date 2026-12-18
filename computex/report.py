@@ -99,7 +99,10 @@ def build_data(config: Config) -> dict:
             config, scenario=scenario, fixed_price=TUNED_FIXED_PRICE
         )
         payload = _scenario_payload(scenario_config)
-        payload["aggregate"] = aggregates[scenario]
+        aggregate = dict(aggregates[scenario])
+        # Paired summaries live under scenarios.<name>.paired.
+        payload["paired"] = aggregate.pop("paired", None)
+        payload["aggregate"] = aggregate
         payload["sweep"] = sweeps[scenario]
         scenarios[scenario] = payload
 

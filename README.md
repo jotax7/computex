@@ -46,6 +46,10 @@ flowchart LR
 | **Sees** | Current inventory and cost | Past arrivals, past rejections, current occupancy |
 | **Decides** | One constant rate per GPU-hour | Hourly rate within floor and ceiling, with a reason |
 
+## How the comparison works
+
+Both strategies replay identical requests per seed. We report the per-seed paired difference (ComputeX − fixed) with its 95% confidence interval and the win rate over 100 held-out seeds. "Significant" here means distinguishable from zero under the simulator's assumptions, not evidence of real-world gains; effect size is always reported next to it.
+
 ## Metrics
 
 - **Profit after costs**: revenue from accepted bookings minus the cost per occupied GPU-hour, counted only for hours inside the horizon.

@@ -1003,6 +1003,11 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.sweep-whisker {
+  stroke: rgba(255, 255, 255, 0.6);
+  stroke-width: 1.25;
+}
+
 /* ---------- Details collapsible ---------- */
 .details-wrap {
   margin-top: var(--space-8);
@@ -1102,6 +1107,17 @@ a {
   margin-top: 2px;
   font-size: 11px;
   color: var(--muted-2);
+}
+
+.details-table tr.paired-row td {
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.details-table tr.paired-row td:nth-child(2) {
+  color: var(--text-soft);
 }
 
 .details-table tbody tr:last-child td {

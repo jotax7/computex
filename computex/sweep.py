@@ -21,6 +21,7 @@ from .params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
 from .pricers import AdaptivePricer, FixedPricer
 from .report import SCENARIOS, build_data, write_data_js
 from .sim import run
+from .stats import paired_summary
 
 # Demand multipliers applied to base_rate.
 SWEEP_MULTIPLIERS = (0.6, 0.8, 1.0, 1.2, 1.4)
@@ -34,7 +35,7 @@ CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "sweep_cache.json
 def _cache_key(seeds: list[int], multipliers: list[float]) -> str:
     """Hash of everything that affects the sweep results."""
     payload = {
-        "cache_version": 1,
+        "cache_version": 2,
         "config": asdict(Config()),
         "fixed_price": TUNED_FIXED_PRICE,
         "adaptive": asdict(TUNED_ADAPTIVE),
@@ -132,14 +133,20 @@ def compute_sweep(seeds=None, multipliers=None) -> dict:
 
             mean_fixed = sum(fixed_margins) / len(fixed_margins)
             mean_cx = sum(cx_margins) / len(cx_margins)
-            diff_pct = (mean_cx / mean_fixed - 1.0) * 100.0 if mean_fixed else 0.0
+            # Paired difference over the same seeds, with its 95% CI.
+            paired = paired_summary(fixed_margins, cx_margins)
             points.append(
                 {
                     "multiplier": multiplier,
                     "fixed_profit": round(mean_fixed, 2),
                     "computex_profit": round(mean_cx, 2),
-                    "profit_diff_pct": round(diff_pct, 2),
-                    "wins": wins,
+                    "profit_diff_pct": round(paired["mean_diff_pct"], 2),
+                    "profit_diff_ci_low": round(paired["ci_low"], 2),
+                    "profit_diff_ci_high": round(paired["ci_high"], 2),
+                    "profit_diff_pct_ci_low": round(paired["ci_low_pct"], 2),
+                    "profit_diff_pct_ci_high": round(paired["ci_high_pct"], 2),
+                    "verdict": paired["verdict"],
+                    "wins": paired["wins"],
                     "fixed_utilization": round(
                         sum(fixed_utils) / len(fixed_utils), 4
                     ),
@@ -190,14 +197,19 @@ def _print_sweep(sweep: dict) -> None:
     )
     print(
         f"{'Scenario':<8} {'Multiplier':<11} {'Fixed util':<11} "
-        f"{'Profit diff %':<14} {'Wins'}"
+        f"{'Profit diff %':<14} {'95% CI %':<22} {'Wins'}"
     )
     for scenario in SCENARIOS:
         for p in sweep[scenario]["points"]:
+            ci = (
+                f"[{p['profit_diff_pct_ci_low']:+.2f}, "
+                f"{p['profit_diff_pct_ci_high']:+.2f}]"
+            )
             print(
                 f"{scenario:<8} {p['multiplier']:>5.2f}x      "
                 f"{p['fixed_utilization'] * 100:>7.2f}%    "
                 f"{p['profit_diff_pct']:>+8.2f}%      "
+                f"{ci:<22} "
                 f"{p['wins']}/{sweep[scenario]['n_seeds']}"
             )
     print("Break-even:")

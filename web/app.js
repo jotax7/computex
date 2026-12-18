@@ -59,6 +59,23 @@
     return (value >= 0 ? "+" : "") + value.toFixed(1) + "%";
   }
 
+  function fmtSignedPct2(value) {
+    return (value >= 0 ? "+" : "") + value.toFixed(2) + "%";
+  }
+
+  function fmtSignedMoneyWhole(value) {
+    const rounded = Math.round(value);
+    return (rounded >= 0 ? "+" : "-") + "$" + Math.abs(rounded).toLocaleString("en-US");
+  }
+
+  function fmtSignedMoney2(value) {
+    const sign = value >= 0 ? "+" : "-";
+    return sign + "$" + Math.abs(value).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
   function dayHour(hour) {
     const day = Math.floor(hour / 24) + 1;
     const hh = String(hour % 24).padStart(2, "0");
@@ -247,6 +264,26 @@
       } else {
         sub = "Behind by " + absPct.toFixed(1) + "% across " + n +
           " unseen runs, ahead in " + wins + " of " + n + ".";
+      }
+    }
+
+    // Second line: plain-words paired result when available.
+    const pairedProfit = scenarioData.paired && scenarioData.paired.profit;
+    if (pairedProfit) {
+      const mean = fmtSignedMoneyWhole(pairedProfit.mean_diff);
+      const low = fmtSignedMoneyWhole(pairedProfit.ci_low);
+      const high = fmtSignedMoneyWhole(pairedProfit.ci_high);
+      if (pairedProfit.verdict === "tie") {
+        sub = mean + " per week (95% CI " + low + " to " + high +
+          "): statistically a tie.";
+      } else if (pairedProfit.verdict === "ahead") {
+        sub = mean + " per week on average (95% CI " + low + " to " + high +
+          "), ahead in " + pairedProfit.wins + " of " + pairedProfit.n +
+          " unseen runs.";
+      } else {
+        sub = mean + " per week on average (95% CI " + low + " to " + high +
+          "), behind in " + pairedProfit.losses + " of " + pairedProfit.n +
+          " unseen runs.";
       }
     }
 
@@ -1014,7 +1051,14 @@
 
     const maxAbs = Math.max(
       0.1,
-      Math.max.apply(null, points.map(function (p) { return Math.abs(p.profit_diff_pct); }))
+      Math.max.apply(null, points.map(function (p) {
+        // Include the 95% CI whiskers in the axis range.
+        return Math.max(
+          Math.abs(p.profit_diff_pct),
+          Math.abs(p.profit_diff_pct_ci_low),
+          Math.abs(p.profit_diff_pct_ci_high)
+        );
+      }))
     );
     const nice = niceAbs(maxAbs);
     const yScale = function (v) {
@@ -1065,6 +1109,26 @@
         (cx - barW / 2).toFixed(2) + '" y="' + barTop.toFixed(2) + '" width="' +
         barW.toFixed(2) + '" height="' + barH.toFixed(2) + '" rx="3"></rect>'
       );
+
+      // Thin 95% CI whisker over the bar (so zero crossings are visible).
+      if (typeof p.profit_diff_pct_ci_low === "number") {
+        const yCiLow = yScale(p.profit_diff_pct_ci_low);
+        const yCiHigh = yScale(p.profit_diff_pct_ci_high);
+        parts.push(
+          '<line class="sweep-whisker" x1="' + cx.toFixed(2) + '" x2="' + cx.toFixed(2) +
+          '" y1="' + yCiLow.toFixed(2) + '" y2="' + yCiHigh.toFixed(2) + '"></line>'
+        );
+        parts.push(
+          '<line class="sweep-whisker" x1="' + (cx - 7).toFixed(2) + '" x2="' +
+          (cx + 7).toFixed(2) + '" y1="' + yCiLow.toFixed(2) + '" y2="' + yCiLow.toFixed(2) +
+          '"></line>'
+        );
+        parts.push(
+          '<line class="sweep-whisker" x1="' + (cx - 7).toFixed(2) + '" x2="' +
+          (cx + 7).toFixed(2) + '" y1="' + yCiHigh.toFixed(2) + '" y2="' + yCiHigh.toFixed(2) +
+          '"></line>'
+        );
+      }
 
       // Value label above positive bars, below negative bars.
       const valueY = positive ? barTop - 7 : barTop + barH + 14;
@@ -1172,6 +1236,37 @@
 
         refs.detailsBody.appendChild(tr);
       });
+
+      // Paired difference row (ComputeX - fixed) with 95% CI and verdict.
+      const paired = DATA.scenarios[scenario].paired;
+      if (paired) {
+        function pairedText(label, pair) {
+          return label + ": " + fmtSignedMoney2(pair.mean_diff) +
+            " (95% CI " + fmtSignedMoney2(pair.ci_low) + " to " +
+            fmtSignedMoney2(pair.ci_high) + "; " + fmtSignedPct2(pair.mean_diff_pct) +
+            " [95% CI " + fmtSignedPct2(pair.ci_low_pct) + " to " +
+            fmtSignedPct2(pair.ci_high_pct) + "]) — " + pair.verdict;
+        }
+        const trPaired = document.createElement("tr");
+        trPaired.className = "paired-row";
+
+        const tdScenario = document.createElement("td");
+        tdScenario.textContent = capitalize(scenario);
+        trPaired.appendChild(tdScenario);
+
+        const tdLabel = document.createElement("td");
+        tdLabel.textContent = "Paired difference (ComputeX - fixed)";
+        trPaired.appendChild(tdLabel);
+
+        const tdPair = document.createElement("td");
+        tdPair.colSpan = 8;
+        tdPair.textContent =
+          pairedText("Profit", paired.profit) + " · " +
+          pairedText("Spike-window profit", paired.spike_window_profit);
+        trPaired.appendChild(tdPair);
+
+        refs.detailsBody.appendChild(trPaired);
+      }
     });
 
     if (firstAgg) {

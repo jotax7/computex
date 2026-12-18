@@ -82,6 +82,12 @@ def test_build_generates_data_js_with_expected_schema():
             assert "idle_gpu_hours" in aggregate[key]
             assert "left_on_table" in aggregate[key]
 
+        # Paired summaries (ComputeX - fixed) live under scenarios.<name>.paired.
+        paired = scenario["paired"]
+        assert paired["profit"]["n"] == 100
+        assert paired["profit"]["verdict"] in {"ahead", "behind", "tie"}
+        assert "spike_window_profit" in paired
+
         # build also always includes the demand sensitivity sweep.
         sweep = scenario["sweep"]
         assert sweep["n_seeds"] == 100
@@ -372,3 +378,36 @@ def test_sweep_deterministic():
     assert set(first) == {"steady", "spike"}
     assert len(first["steady"]["points"]) == 3
     assert "break_even" in first["steady"]
+
+
+def test_paired_summary_handmade_cases():
+    """paired_summary handles zero spread, symmetric diffs and positive diffs."""
+    from computex.stats import paired_summary
+
+    # All diffs equal -> sd 0, zero-width CI, verdict ahead.
+    equal = paired_summary([10, 20, 30], [15, 25, 35])
+    assert equal["mean_diff"] == pytest.approx(5.0)
+    assert equal["sd"] == pytest.approx(0.0)
+    assert equal["se"] == pytest.approx(0.0)
+    assert equal["ci_low"] == pytest.approx(equal["ci_high"])
+    assert equal["verdict"] == "ahead"
+    assert equal["wins"] == 3 and equal["ties"] == 0 and equal["losses"] == 0
+
+    # Symmetric diffs around 0 -> mean 0, CI includes 0, verdict tie.
+    symmetric = paired_summary([10, 20, 30], [9, 20, 31])
+    assert symmetric["mean_diff"] == pytest.approx(0.0)
+    assert symmetric["ci_low"] < 0 < symmetric["ci_high"]
+    assert symmetric["verdict"] == "tie"
+    assert symmetric["wins"] == 1 and symmetric["ties"] == 1 and symmetric["losses"] == 1
+
+    # Clearly positive diffs -> verdict ahead.
+    positive = paired_summary([10] * 30, [12 + (i % 3) for i in range(30)])
+    assert positive["mean_diff"] > 0
+    assert positive["ci_low"] > 0
+    assert positive["verdict"] == "ahead"
+    assert positive["wins"] == 30
+    # df=29 uses the hard-coded t critical value.
+    assert positive["t_crit"] == pytest.approx(2.045)
+
+    # Deterministic for the same inputs.
+    assert paired_summary([10] * 30, [12 + (i % 3) for i in range(30)]) == positive

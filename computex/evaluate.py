@@ -23,6 +23,7 @@ from .params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
 from .pricers import AdaptivePricer, FixedPricer
 from .report import SCENARIOS, build_data, write_data_js
 from .sim import run
+from .stats import paired_summary
 
 # Held-out seeds: never used during tuning (nor in the first iteration).
 HELD_OUT_SEEDS = range(200, 300)
@@ -72,7 +73,7 @@ def _cache_key() -> str:
     """Hash of everything that affects the held-out aggregates."""
     payload = {
         # Bump when the aggregate schema changes to invalidate old caches.
-        "cache_version": 2,
+        "cache_version": 3,
         "config": asdict(Config()),
         "fixed_price": TUNED_FIXED_PRICE,
         "adaptive": asdict(TUNED_ADAPTIVE),
@@ -80,6 +81,16 @@ def _cache_key() -> str:
     }
     blob = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(blob).hexdigest()
+
+
+def _round_paired(summary: dict) -> dict:
+    """Round a paired summary for JSON output (dollars and percentages)."""
+    rounded = dict(summary)
+    for key in ["mean_diff", "sd", "se", "ci_low", "ci_high"]:
+        rounded[key] = round(summary[key], 2)
+    for key in ["mean_diff_pct", "ci_low_pct", "ci_high_pct"]:
+        rounded[key] = round(summary[key], 2)
+    return rounded
 
 
 def _compute_aggregates() -> dict:
@@ -111,6 +122,13 @@ def _compute_aggregates() -> dict:
             else:
                 losses += 1
 
+        # Paired statistics over the same seeds for total profit and
+        # for profit from requests arriving in the spike window.
+        fixed_margins = [r.margin for r in fixed_results]
+        cx_margins = [r.margin for r in adaptive_results]
+        fixed_spike = [_spike_window_profit(r) for r in fixed_results]
+        cx_spike = [_spike_window_profit(r) for r in adaptive_results]
+
         aggregates[scenario] = {
             "held_out_seeds": f"{HELD_OUT_SEEDS.start}-{HELD_OUT_SEEDS.stop - 1}",
             "n_seeds": len(HELD_OUT_SEEDS),
@@ -119,6 +137,12 @@ def _compute_aggregates() -> dict:
             "wins": wins,
             "ties": ties,
             "losses": losses,
+            "paired": {
+                "profit": _round_paired(paired_summary(fixed_margins, cx_margins)),
+                "spike_window_profit": _round_paired(
+                    paired_summary(fixed_spike, cx_spike)
+                ),
+            },
         }
 
     return aggregates
@@ -182,6 +206,21 @@ def _print_table(aggregates: dict) -> None:
             f"ties {agg_scenario['ties']}, loses {agg_scenario['losses']} "
             f"out of {agg_scenario['n_seeds']}"
         )
+
+        # Paired difference (ComputeX - fixed) with its 95% CI.
+        for label, key in (
+            ("paired profit", "profit"),
+            ("paired spike-window profit", "spike_window_profit"),
+        ):
+            pair = agg_scenario["paired"][key]
+            print(
+                f"  {scenario} {label}: "
+                f"{pair['mean_diff']:+.2f} "
+                f"[95% CI {pair['ci_low']:+.2f} to {pair['ci_high']:+.2f}] "
+                f"({pair['mean_diff_pct']:+.2f}% "
+                f"[95% CI {pair['ci_low_pct']:+.2f}% to {pair['ci_high_pct']:+.2f}%]), "
+                f"wins {pair['wins']}/{pair['n']} -> {pair['verdict']}"
+            )
 
 
 def evaluate(seed: int = 42) -> dict:
