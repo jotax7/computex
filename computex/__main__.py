@@ -7,9 +7,12 @@ from pathlib import Path
 
 from .config import Config
 from .demand import generate_requests
-from .pricers import FixedPricer
+from .evaluate import run_evaluate
+from .params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
+from .pricers import AdaptivePricer, FixedPricer
 from .report import SCENARIOS, build_data, write_data_js
 from .sim import run
+from .tune import run_tuning
 
 # Default path for the JSON written by the `run` subcommand.
 DEFAULT_RUN_OUT = Path(__file__).resolve().parent.parent / "data" / "run.json"
@@ -31,6 +34,12 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--strategy", choices=["fixed", "computex"], default="fixed")
     run_parser.add_argument("--out", type=Path, default=DEFAULT_RUN_OUT, help="JSON output path")
 
+    # `tune`: grid search on tuning seeds 1-20 and writes computex/params.py.
+    subparsers.add_parser("tune", help="grid search parameters on seeds 1-20")
+
+    # `evaluate`: held-out evaluation on seeds 100-199.
+    subparsers.add_parser("evaluate", help="evaluate on held-out seeds 100-199")
+
     args = parser.parse_args(argv)
 
     if args.command == "build":
@@ -43,14 +52,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "run":
-        if args.strategy != "fixed":
-            print("computex strategy is pending (AdaptivePricer not implemented yet)")
-            return 1
-        config = Config(scenario=args.scenario)
+        config = Config(scenario=args.scenario, fixed_price=TUNED_FIXED_PRICE)
         if args.seed is not None:
             config = replace(config, seed=args.seed)
         requests = generate_requests(config)
-        result = run(config, requests, FixedPricer(config))
+        if args.strategy == "fixed":
+            pricer = FixedPricer(config)
+        else:
+            pricer = AdaptivePricer(config, TUNED_ADAPTIVE)
+        result = run(config, requests, pricer)
 
         # Write the full result (series + metrics) as JSON.
         payload = {
@@ -79,6 +89,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"Wrote {args.out}")
         return 0
+
+    if args.command == "tune":
+        return run_tuning()
+
+    if args.command == "evaluate":
+        return run_evaluate()
 
     return 1
 

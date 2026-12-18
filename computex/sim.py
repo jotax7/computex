@@ -78,7 +78,8 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
     rejected_price = 0
     rejected_capacity = 0
     price_changes: list[PriceChange] = []
-    previous_price: float | None = None
+    # Prices start from the fixed reference, so a move in hour 0 is recorded.
+    previous_price: float = config.fixed_price
 
     for t in range(horizon):
         # (a) History view: ONLY past hours (< t) plus current occupancy.
@@ -93,7 +94,7 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
         # (b) One price decision per hour.
         decision: PriceDecision = pricer.price(t, history)
         price = decision.price
-        if previous_price is not None and price != previous_price:
+        if price != previous_price:
             price_changes.append(
                 PriceChange(
                     hour=t,

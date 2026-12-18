@@ -1,8 +1,8 @@
 """Generation of the web/data.js file consumed by the web page.
 
-Fixed-price data comes from the real simulator. Until AdaptivePricer
-exists, the "computex" strategy copies the fixed data and is flagged
-with placeholder: true so the UI keeps rendering unchanged.
+Both strategies are computed with the real simulator on the same
+requests. The chart run uses seed 42 (not in the tuning seeds 1-20 nor
+in the held-out seeds 100-199).
 """
 
 import json
@@ -11,7 +11,8 @@ from pathlib import Path
 
 from .config import Config
 from .demand import generate_requests
-from .pricers import FixedPricer
+from .params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
+from .pricers import AdaptivePricer, FixedPricer
 from .sim import run
 
 # Path to web/data.js computed from this file's location, so it works
@@ -24,7 +25,7 @@ SCENARIOS = ("steady", "spike")
 def _strategy_payload(result) -> dict:
     """Convert a RunResult into the strategy dict used by web/data.js."""
     return {
-        "price": list(result.price),
+        "price": [round(price, 4) for price in result.price],
         "occupied": list(result.occupied),
         "margin": round(result.margin, 2),
         "utilization": round(result.utilization, 4),
@@ -33,32 +34,32 @@ def _strategy_payload(result) -> dict:
 
 
 def _scenario_payload(config: Config) -> dict:
-    """Run the fixed strategy for one scenario and build its payload."""
-    # The caller passes a config already scoped to one scenario.
+    """Run both strategies on the same requests for one scenario."""
     requests = generate_requests(config)
+
+    # Same request stream, same simulator, only the pricer changes.
     fixed_result = run(config, requests, FixedPricer(config))
+    adaptive_result = run(config, requests, AdaptivePricer(config, TUNED_ADAPTIVE))
 
     fixed = _strategy_payload(fixed_result)
-
-    # PENDING (step 3): compute AdaptivePricer with the same requests.
-    # For now, copy the fixed data and flag only this strategy as placeholder.
     computex = {
-        **_strategy_payload(fixed_result),
+        **_strategy_payload(adaptive_result),
+        # Only price moves larger than 0.01 are shown as changes.
         "price_changes": [
             {
                 "hour": change.hour,
-                "from": change.from_price,
-                "to": change.to_price,
+                "from": round(change.from_price, 4),
+                "to": round(change.to_price, 4),
                 "reason": change.reason,
             }
-            for change in fixed_result.price_changes
+            for change in adaptive_result.price_changes
+            if abs(change.to_price - change.from_price) > 0.01
         ],
-        "placeholder": True,
     }
 
     return {
-        "hours": list(fixed_result.hours),
-        "demand": list(fixed_result.demand),
+        "hours": list(adaptive_result.hours),
+        "demand": list(adaptive_result.demand),
         "strategies": {
             "fixed": fixed,
             "computex": computex,
@@ -70,8 +71,11 @@ def build_data(config: Config) -> dict:
     """Build the full dictionary serialized into web/data.js."""
     scenarios = {}
     for scenario in SCENARIOS:
-        # Each scenario gets its own config copy with that scenario name.
-        scenario_config = replace(config, scenario=scenario)
+        # Each scenario gets its own config copy with the tuned fixed
+        # price as the shared reference for both strategies.
+        scenario_config = replace(
+            config, scenario=scenario, fixed_price=TUNED_FIXED_PRICE
+        )
         scenarios[scenario] = _scenario_payload(scenario_config)
 
     return {

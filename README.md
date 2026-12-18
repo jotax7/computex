@@ -63,11 +63,14 @@ computex/
   __init__.py    # package metadata
   config.py      # frozen Config dataclass with placeholder parameters
   models.py      # Request, PriceDecision, HistoryView, RunResult
-  demand.py      # request generator (stub)
-  pricers.py     # Pricer protocol, FixedPricer and AdaptivePricer (stubs)
-  sim.py         # end-to-end simulator (stub)
+  demand.py      # seeded request generator
+  pricers.py     # Pricer protocol, FixedPricer and AdaptivePricer
+  params.py      # tuned parameters from the grid search
+  tune.py        # tuning script (seeds 1-20)
+  evaluate.py    # held-out evaluation (seeds 100-199)
+  sim.py         # end-to-end simulator and booking ledger
   report.py      # writes web/data.js
-  __main__.py    # CLI: build and run subcommands
+  __main__.py    # CLI: build, run, tune, evaluate
 web/
   index.html     # static dashboard shell
   style.css      # CSS variables and reset
@@ -81,27 +84,31 @@ README.md
 
 ## Results
 
+Held-out evaluation, seeds 100-199 (100 seeds), fixed baseline = 2.40. Values are mean [min, max].
+
 | Scenario | Strategy | Profit after costs | GPU utilization | Rejected requests |
 | --- | --- | --- | --- | --- |
-| Steady | Fixed price | TBD | TBD | TBD |
-| Steady | ComputeX | TBD | TBD | TBD |
-| Spike | Fixed price | TBD | TBD | TBD |
-| Spike | ComputeX | TBD | TBD | TBD |
+| Steady | Fixed price | 2187.07 [1952.40, 2409.60] | 0.6780 [0.6053, 0.7470] | 306.26 |
+| Steady | ComputeX | 2163.89 [1909.22, 2504.69] | 0.7229 [0.6585, 0.7913] | 277.36 |
+| Spike | Fixed price | 2276.60 [1894.80, 2593.20] | 0.7058 [0.5874, 0.8039] | 380.20 |
+| Spike | ComputeX | 2272.22 [2019.10, 2636.21] | 0.7504 [0.6894, 0.8255] | 352.14 |
 
-<!-- TODO: fill from `python -m computex build` output once the engine is done -->
+ComputeX wins on profit after costs in 37/100 steady seeds and 48/100 spike seeds; it does not beat the tuned fixed baseline on mean profit under these assumptions.
 
 ## Assumptions & limitations
 
 - Demand is generated from a seeded model. Results show how the engine behaves under those assumptions, not real-world margin gains.
 - Costs are per occupied GPU-hour.
 - Reference prices are placeholders until calibrated with a cited public price (source and date).
+- The fixed baseline is the best single price from a 0.1-step grid over floor..ceiling on tuning seeds 1-20 (2.40), so it is a strong baseline, not a strawman.
+- Adaptive parameters (alpha, target_util, beta, k) were tuned by grid search on seeds 1-20 across both scenarios and evaluated on held-out seeds 100-199, never used for tuning.
 - Next step is validating with real booking data: shadow mode first, then an hourly-block A/B.
 
 ## Roadmap
 
 - [x] Project skeleton
-- [ ] Demand + bookings
-- [ ] Adaptive engine
+- [x] Demand + bookings
+- [x] Adaptive engine
 - [ ] Web charts + Play
 - [ ] Demo video
 

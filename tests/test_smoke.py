@@ -12,7 +12,8 @@ import pytest
 from computex.config import Config
 from computex.demand import generate_requests
 from computex.models import HistoryView, PriceDecision, Request
-from computex.pricers import FixedPricer
+from computex.params import TUNED_ADAPTIVE, TUNED_FIXED_PRICE
+from computex.pricers import AdaptiveParams, AdaptivePricer, FixedPricer
 from computex.report import build_data
 from computex.sim import Ledger, run
 
@@ -62,10 +63,9 @@ def test_build_generates_data_js_with_expected_schema():
             for field in ["margin", "utilization", "rejected"]:
                 assert field in strategy
 
-        # Fixed is real simulator output, not placeholder.
-        assert scenario["strategies"]["fixed"].get("placeholder") is not True
-        # ComputeX is still a placeholder copy until step 3.
-        assert scenario["strategies"]["computex"]["placeholder"] is True
+        # Both strategies are real simulator output now (no placeholder flag).
+        for strategy_name in ["fixed", "computex"]:
+            assert "placeholder" not in scenario["strategies"][strategy_name]
 
         # price_changes on computex with hour/from/to/reason keys.
         for change in scenario["strategies"]["computex"]["price_changes"]:
@@ -170,10 +170,77 @@ def test_floor_ceiling():
             assert all(cfg.floor <= price <= cfg.ceiling for price in strategy["price"])
 
 
-@pytest.mark.skip(reason="pending step 3 (AdaptivePricer)")
 def test_no_look_ahead():
-    """The pricer only sees HistoryView and never future requests or max_price."""
-    pass
+    """Perturbing all requests after hour T never changes prices up to hour T."""
+    cfg = Config(
+        seed=11,
+        scenario="steady",
+        horizon_hours=120,
+        fixed_price=TUNED_FIXED_PRICE,
+    )
+    requests = generate_requests(cfg)
+    cutoff = 60
+
+    # Baseline run with the adaptive pricer.
+    baseline = run(cfg, requests, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+
+    # Replace every request after the cutoff: new arrival times, durations
+    # AND max_price values (all still after the cutoff).
+    rng = random.Random(999)
+    future = [
+        Request(
+            arrival_hour=rng.randrange(cutoff + 1, cfg.horizon_hours),
+            duration_h=rng.choice([1, 2, 4, 8, 24]),
+            max_price=rng.uniform(0.5, 20.0),
+        )
+        for r in requests
+        if r.arrival_hour > cutoff
+    ]
+    perturbed = [r for r in requests if r.arrival_hour <= cutoff] + future
+    assert perturbed != requests
+
+    other = run(cfg, perturbed, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+
+    # Prices up to and including hour T must be identical.
+    assert baseline.price[: cutoff + 1] == other.price[: cutoff + 1]
+
+
+@pytest.mark.parametrize("scenario", ["steady", "spike"])
+def test_adaptive_prices_within_floor_and_ceiling(scenario):
+    """Adaptive prices always stay between floor and ceiling."""
+    cfg = Config(seed=7, scenario=scenario, fixed_price=TUNED_FIXED_PRICE)
+    requests = generate_requests(cfg)
+    result = run(cfg, requests, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+    assert all(cfg.floor <= price <= cfg.ceiling for price in result.price)
+
+
+@pytest.mark.parametrize("scenario", ["steady", "spike"])
+def test_adaptive_max_step_per_hour(scenario):
+    """Hour-to-hour adaptive price change never exceeds max_step_pct."""
+    cfg = Config(seed=7, scenario=scenario, fixed_price=TUNED_FIXED_PRICE)
+    requests = generate_requests(cfg)
+    result = run(cfg, requests, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+
+    previous = cfg.fixed_price  # pricer's last_price starts at fixed_price
+    for price in result.price:
+        assert abs(price - previous) <= cfg.max_step_pct * previous + 1e-9
+        previous = price
+
+
+def test_adaptive_determinism():
+    """Same seed gives the exact same adaptive run."""
+    cfg = Config(seed=7, fixed_price=TUNED_FIXED_PRICE)
+    requests = generate_requests(cfg)
+    result_a = run(cfg, requests, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+    result_b = run(cfg, requests, AdaptivePricer(cfg, TUNED_ADAPTIVE))
+    assert result_a == result_b
+
+    # Default placeholder params also run deterministically.
+    cfg2 = Config(seed=9)
+    requests2 = generate_requests(cfg2)
+    assert run(cfg2, requests2, AdaptivePricer(cfg2)) == run(
+        cfg2, requests2, AdaptivePricer(cfg2, AdaptiveParams())
+    )
 
 
 def test_history_view_has_no_future_or_max_price_fields():
