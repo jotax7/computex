@@ -36,23 +36,33 @@ class FixedPricer:
 class AdaptiveParams:
     """Tunable knobs of the adaptive strategy.
 
-    PLACEHOLDER defaults; `python -m computex tune` searches a small grid
-    on seeds 1-20 and writes the chosen values to computex/params.py.
+    PLACEHOLDER defaults; `python -m computex tune` searches a grid on
+    seeds 1-20 and writes the chosen values to computex/params.py.
     """
 
     alpha: float = 0.3  # EWMA smoothing factor for arrivals per hour
-    target_util: float = 0.75  # occupancy fraction we aim for
-    beta: float = 0.5  # weight of the demand ratio term in the score
-    k: float = 0.6  # how strongly the score moves the price
+    surge_start: float = 0.70  # occupancy fraction where surge pricing starts
+    k_up: float = 0.5  # how strongly the surge signal raises the price
+    beta: float = 0.5  # weight of the demand boost in the surge signal
+    low_start: float = 0.40  # occupancy fraction below which discounts may apply
+    discount_max: float = 0.05  # max discount fraction when demand is low
 
 
 class AdaptivePricer:
-    """Adaptive strategy: adjusts price based on observed demand.
+    """Adaptive "reference + surge" strategy.
 
     Uses ONLY HistoryView (past hours + GPUs occupied now). A new
     instance is created per run; it keeps its own state: last_price
     (initialized to fixed_price), the arrival EWMA and how many history
     hours have been folded into it.
+
+    Rule:
+      - Default: hold at the reference price (config.fixed_price).
+      - Surge up when occupancy is above surge_start or demand is above
+        average: raw = reference * (1 + k_up * (surge + beta * demand_boost)).
+      - Mild discount only when occupancy is below low_start AND demand
+        ratio is below 1: raw = reference * (1 - discount_max * low_signal).
+      - Then apply the hourly max step and clamp to [floor, ceiling].
     """
 
     def __init__(self, config: Config, params: AdaptiveParams | None = None) -> None:
@@ -105,34 +115,79 @@ class AdaptivePricer:
 
         # Pressure: how full the host is right now (0..1).
         pressure = history.occupied_now / self.config.inventory
+        reference = self.config.fixed_price
 
-        # Score combines occupancy vs target with demand vs average.
-        score = (pressure - p.target_util) + p.beta * (demand_ratio - 1.0)
+        # --- Surge-up signal -------------------------------------------
+        # surge grows from 0 at surge_start to 1 at full occupancy.
+        surge = 0.0
+        if p.surge_start < 1.0 and pressure > p.surge_start:
+            surge = (pressure - p.surge_start) / (1.0 - p.surge_start)
+        # demand_boost only counts demand ABOVE average.
+        demand_boost = max(0.0, demand_ratio - 1.0)
+        up_signal = surge + p.beta * demand_boost
 
-        # Raw desired price around the fixed reference.
-        raw_price = self.config.fixed_price * (1.0 + p.k * score)
+        # --- Mild-discount signal --------------------------------------
+        # Only when BOTH occupancy is low and demand is below average.
+        low_condition = pressure < p.low_start and demand_ratio < 1.0
+        low_signal = 0.0
+        if low_condition and p.low_start > 0:
+            # Bounded 0..1: how far below the low threshold times how far
+            # below average demand is.
+            low_signal = ((p.low_start - pressure) / p.low_start) * min(
+                1.0, 1.0 - demand_ratio
+            )
+
+        # --- Raw price by regime ---------------------------------------
+        if up_signal > 0.0:
+            regime = "up"
+            raw_price = reference * (1.0 + p.k_up * up_signal)
+        elif low_condition:
+            regime = "low"
+            raw_price = reference * (1.0 - p.discount_max * low_signal)
+        else:
+            regime = "hold"
+            raw_price = reference
 
         # Limit the hourly move to max_step_pct of the last price...
         max_step = self.config.max_step_pct * self.last_price
-        stepped = min(self.last_price + max_step, max(self.last_price - max_step, raw_price))
-
+        stepped = min(
+            self.last_price + max_step,
+            max(self.last_price - max_step, raw_price),
+        )
         # ...then clamp into the operator's [floor, ceiling] band.
         new_price = min(self.config.ceiling, max(self.config.floor, stepped))
 
         # Build a short plain-English reason for this decision.
-        occupancy_pct = pressure * 100.0
-        base = (
-            f"occupancy {occupancy_pct:.0f}% vs {p.target_util * 100:.0f}% target, "
-            f"demand {demand_ratio:.1f}x average"
-        )
+        occ_pct = pressure * 100.0
         change_pct = (new_price - self.last_price) / self.last_price * 100.0
+        below_threshold = f"occupancy {occ_pct:.0f}%, below surge threshold"
 
-        if new_price > self.last_price + 1e-9:
-            reason = f"{base} -> {change_pct:+.0f}%"
-        elif new_price < self.last_price - 1e-9:
-            reason = f"{base} -> {change_pct:.0f}%"
+        if new_price > self.last_price + 1e-9 or new_price < self.last_price - 1e-9:
+            # Price moved: describe the regime that drove it.
+            if regime == "up":
+                base = (
+                    f"occupancy {occ_pct:.0f}% vs {p.surge_start * 100:.0f}% surge "
+                    f"threshold, demand {demand_ratio:.1f}x average"
+                )
+            elif regime == "low":
+                base = (
+                    f"occupancy {occ_pct:.0f}% below {p.low_start * 100:.0f}% low "
+                    f"threshold, demand {demand_ratio:.1f}x average"
+                )
+            else:
+                base = f"returning to reference, {below_threshold}"
+            # Mention when the step limit or bounds clipped the raw move.
+            suffix = ""
+            if abs(new_price - raw_price) > 1e-9:
+                if raw_price > self.config.ceiling and new_price >= self.config.ceiling:
+                    suffix = ", capped at ceiling"
+                elif raw_price < self.config.floor and new_price <= self.config.floor:
+                    suffix = ", floored at floor"
+                else:
+                    suffix = ", step-limited"
+            reason = f"{base} -> {change_pct:+.0f}%{suffix}"
         else:
-            # Price did not move: explain what blocked it.
+            # Price did not move: explain why.
             if abs(raw_price - self.last_price) > 1e-9:
                 if raw_price > self.config.ceiling and new_price >= self.config.ceiling:
                     why = "capped at ceiling"
@@ -140,11 +195,40 @@ class AdaptivePricer:
                     why = "floored at floor"
                 else:
                     why = f"step limit {self.config.max_step_pct * 100:.0f}%/h"
-                reason = f"{base}, {why}"
-            elif score <= 0:
-                reason = f"{base}, low demand, holding near reference"
+                if regime == "up":
+                    context = (
+                        f"occupancy {occ_pct:.0f}% vs {p.surge_start * 100:.0f}% surge "
+                        f"threshold, demand {demand_ratio:.1f}x average"
+                    )
+                elif regime == "low":
+                    context = (
+                        f"occupancy {occ_pct:.0f}% below {p.low_start * 100:.0f}% low "
+                        f"threshold, demand {demand_ratio:.1f}x average"
+                    )
+                else:
+                    context = below_threshold
+                reason = f"{context}, {why}"
+            elif regime == "low":
+                if p.discount_max == 0.0:
+                    reason = (
+                        f"occupancy {occ_pct:.0f}% below {p.low_start * 100:.0f}% low "
+                        "threshold, discount disabled, holding reference"
+                    )
+                else:
+                    reason = (
+                        f"occupancy {occ_pct:.0f}% below {p.low_start * 100:.0f}% low "
+                        f"threshold, demand {demand_ratio:.1f}x average, holding"
+                    )
+            elif regime == "up":
+                reason = (
+                    f"occupancy {occ_pct:.0f}% above surge threshold, "
+                    f"demand {demand_ratio:.1f}x average, holding price"
+                )
             else:
-                reason = f"{base}, demand balanced, holding near reference"
+                if pressure >= p.surge_start:
+                    reason = f"occupancy {occ_pct:.0f}%, at surge threshold, holding reference"
+                else:
+                    reason = f"{below_threshold}, holding reference"
 
         self.last_price = new_price
         return PriceDecision(price=new_price, reason=reason)

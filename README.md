@@ -84,16 +84,16 @@ README.md
 
 ## Results
 
-Held-out evaluation, seeds 100-199 (100 seeds), fixed baseline = 2.40. Values are mean [min, max].
+Held-out evaluation, seeds 200-299 (100 seeds), fixed baseline = 2.40. Values are mean [min, max].
 
-| Scenario | Strategy | Profit after costs | GPU utilization | Rejected requests |
-| --- | --- | --- | --- | --- |
-| Steady | Fixed price | 2187.07 [1952.40, 2409.60] | 0.6780 [0.6053, 0.7470] | 306.26 |
-| Steady | ComputeX | 2163.89 [1909.22, 2504.69] | 0.7229 [0.6585, 0.7913] | 277.36 |
-| Spike | Fixed price | 2276.60 [1894.80, 2593.20] | 0.7058 [0.5874, 0.8039] | 380.20 |
-| Spike | ComputeX | 2272.22 [2019.10, 2636.21] | 0.7504 [0.6894, 0.8255] | 352.14 |
+| Scenario | Strategy | Profit after costs | Spike-window profit (h 72-84) | GPU utilization | Rejected requests |
+| --- | --- | --- | --- | --- | --- |
+| Steady | Fixed price | 2185.99 [1864.80, 2508.00] | 153.61 [68.40, 267.60] | 0.6777 [0.5781, 0.7775] | 304.69 |
+| Steady | ComputeX | 2193.46 [1841.44, 2504.03] | 153.79 [70.75, 275.89] | 0.6490 [0.5547, 0.7359] | 323.47 |
+| Spike | Fixed price | 2263.93 [1956.00, 2520.00] | 266.28 [186.00, 432.00] | 0.7019 [0.6064, 0.7812] | 382.08 |
+| Spike | ComputeX | 2305.83 [1958.84, 2597.79] | 299.69 [229.89, 472.09] | 0.6766 [0.5841, 0.7500] | 399.45 |
 
-ComputeX wins on profit after costs in 37/100 steady seeds and 48/100 spike seeds; it does not beat the tuned fixed baseline on mean profit under these assumptions.
+ComputeX wins on profit after costs in 61/100 steady seeds and 81/100 spike seeds, and beats the tuned fixed baseline on mean profit in both scenarios under these assumptions.
 
 ## Assumptions & limitations
 
@@ -101,7 +101,8 @@ ComputeX wins on profit after costs in 37/100 steady seeds and 48/100 spike seed
 - Costs are per occupied GPU-hour.
 - Reference prices are placeholders until calibrated with a cited public price (source and date).
 - The fixed baseline is the best single price from a 0.1-step grid over floor..ceiling on tuning seeds 1-20 (2.40), so it is a strong baseline, not a strawman.
-- Adaptive parameters (alpha, target_util, beta, k) were tuned by grid search on seeds 1-20 across both scenarios and evaluated on held-out seeds 100-199, never used for tuning.
+- Adaptive parameters (alpha, surge_start, k_up, beta, low_start, discount_max) were tuned by grid search on seeds 1-20 across both scenarios and evaluated on held-out seeds 200-299, never used for tuning.
+- A first version of the adaptive engine was evaluated on seeds 100-199, then revised to the reference + surge rule and re-evaluated on seeds 200-299; only the latter numbers are reported.
 - Next step is validating with real booking data: shadow mode first, then an hourly-block A/B.
 
 ## Roadmap

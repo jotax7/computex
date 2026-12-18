@@ -57,6 +57,8 @@ class RunResult:
     occupied: tuple[int, ...]  # GPUs occupied per hour
     demand: tuple[int, ...]  # arriving requests per hour
     margin: float  # profit after costs (revenue - costs inside horizon)
+    # Profit after costs contributed by requests arriving in each hour.
+    margin_by_arrival_hour: tuple[float, ...]
     utilization: float  # average fraction of GPUs occupied (0..1)
     rejected: int  # total rejected requests
     rejected_price: int  # requests rejected because price > max_price

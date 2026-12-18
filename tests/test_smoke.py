@@ -268,3 +268,39 @@ def test_history_view_only_contains_past_hours():
     requests = generate_requests(cfg)
     result = run(cfg, requests, SpyPricer(cfg))
     assert len(result.hours) == 24
+
+
+def test_adaptive_holds_reference_without_surge_or_low_signal():
+    """Below surge_start and with demand_ratio <= 1, price holds reference or allowed discount."""
+    cfg = Config(inventory=16, fixed_price=TUNED_FIXED_PRICE, max_step_pct=0.5)
+    flat = HistoryView(
+        arrivals_by_hour=(2,) * 30,
+        rejections_by_hour=(0,) * 30,
+        occupied_now=5,  # pressure 0.3125, below surge_start, demand_ratio == 1.0
+    )
+
+    # No discount allowed: price stays exactly at the reference.
+    params = AdaptiveParams(
+        alpha=0.3, surge_start=0.7, k_up=0.5, beta=0.5, low_start=0.4, discount_max=0.0
+    )
+    decision = AdaptivePricer(cfg, params).price(30, flat)
+    assert decision.price == cfg.fixed_price
+    assert "holding reference" in decision.reason
+
+    # Discount enabled but demand_ratio == 1.0 (not < 1): still no discount.
+    params_discount = AdaptiveParams(
+        alpha=0.3, surge_start=0.7, k_up=0.5, beta=0.5, low_start=0.9, discount_max=0.05
+    )
+    decision_discount = AdaptivePricer(cfg, params_discount).price(30, flat)
+    assert decision_discount.price == cfg.fixed_price
+
+    # Low pressure AND demand below average: discount is bounded by discount_max.
+    falling = (2,) * 24 + (0,) * 6  # EWMA falls below the overall average
+    low_history = HistoryView(
+        arrivals_by_hour=falling,
+        rejections_by_hour=(0,) * 30,
+        occupied_now=1,  # pressure 0.0625, below low_start
+    )
+    decision_low = AdaptivePricer(cfg, params_discount).price(30, low_history)
+    assert cfg.fixed_price * (1.0 - params_discount.discount_max) <= decision_low.price
+    assert decision_low.price < cfg.fixed_price

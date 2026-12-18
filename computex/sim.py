@@ -75,6 +75,8 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
     rejections_by_hour: list[int] = []
 
     margin = 0.0
+    # Profit contributed by requests arriving in each hour.
+    margin_by_arrival_hour = [0.0] * horizon
     rejected_price = 0
     rejected_capacity = 0
     price_changes: list[PriceChange] = []
@@ -128,7 +130,10 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
             # Only occupied hours INSIDE the horizon count toward profit.
             end_inside_horizon = min(t + request.duration_h, horizon)
             occupied_hours = max(0, end_inside_horizon - t)
-            margin += (price - config.cost_per_gpu_hour) * occupied_hours
+            booking_profit = (price - config.cost_per_gpu_hour) * occupied_hours
+            margin += booking_profit
+            # Attribute this booking's profit to the hour it arrived in.
+            margin_by_arrival_hour[t] += booking_profit
 
         rejections_by_hour.append(hour_rejections)
         demand_series.append(len(hour_requests))
@@ -145,6 +150,7 @@ def run(config: Config, requests: list[Request], pricer: Pricer) -> RunResult:
         occupied=tuple(occupied_series),
         demand=tuple(demand_series),
         margin=margin,
+        margin_by_arrival_hour=tuple(margin_by_arrival_hour),
         utilization=utilization,
         rejected=rejected_price + rejected_capacity,
         rejected_price=rejected_price,
