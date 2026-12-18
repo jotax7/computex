@@ -84,7 +84,7 @@ def test_build_generates_data_js_with_expected_schema():
 
         # build also always includes the demand sensitivity sweep.
         sweep = scenario["sweep"]
-        assert sweep["n_seeds"] == 30
+        assert sweep["n_seeds"] == 100
         assert [p["multiplier"] for p in sweep["points"]] == [0.6, 0.8, 1.0, 1.2, 1.4]
         assert "break_even" in sweep
 

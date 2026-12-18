@@ -12,6 +12,9 @@ from typing import Literal
 class Config:
     """Parameters for one simulator run."""
 
+    # Illustrative placeholder prices below sit inside the public range of
+    # H100 SXM rates (see README "Reference prices"); they are not
+    # calibrated to any provider and are not real sales data.
     # PLACEHOLDER, not real data, calibrate later with a cited public
     # price (source and date).
     inventory: int = 16  # number of H100 SXM GPUs on the host

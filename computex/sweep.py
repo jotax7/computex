@@ -1,8 +1,9 @@
 """Demand sensitivity sweep for the tuned strategies.
 
 Scales config.base_rate by a few demand multipliers in both scenarios on
-seeds 200-229, using the EXISTING tuned fixed price and AdaptiveParams.
-Nothing is re-tuned here: both strategies were tuned at 1.0x demand.
+the same held-out seeds as evaluate (200-299), using the EXISTING tuned
+fixed price and AdaptiveParams. Nothing is re-tuned here: both strategies
+were tuned at 1.0x demand.
 
 Results are cached (keyed by a hash of params, config, seeds and
 multipliers) so `python -m computex build` can always include the sweep
@@ -23,8 +24,8 @@ from .sim import run
 
 # Demand multipliers applied to base_rate.
 SWEEP_MULTIPLIERS = (0.6, 0.8, 1.0, 1.2, 1.4)
-# Sweep seeds (a subset of the held-out range, never used for tuning).
-SWEEP_SEEDS = range(200, 230)
+# Sweep seeds: same 100 held-out seeds as evaluate, never used for tuning.
+SWEEP_SEEDS = range(200, 300)
 
 # Gitignored cache file for the sweep results.
 CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "sweep_cache.json"
@@ -96,7 +97,7 @@ def compute_sweep(seeds=None, multipliers=None) -> dict:
     """Compute the demand sweep for both scenarios.
 
     Optional seeds/multipliers let tests run a smaller sweep; production
-    uses the module defaults (seeds 200-229, multipliers 0.6..1.4).
+    uses the module defaults (seeds 200-299, multipliers 0.6..1.4).
     """
     seeds = list(SWEEP_SEEDS if seeds is None else seeds)
     multipliers = list(SWEEP_MULTIPLIERS if multipliers is None else multipliers)

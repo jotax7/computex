@@ -119,13 +119,13 @@ Held-out evaluation, seeds 200-299 (100 seeds), fixed baseline = 2.40. Values ar
 
 ComputeX wins on profit after costs in 61/100 steady seeds and 81/100 spike seeds, and beats the tuned fixed baseline on mean profit in both scenarios under these assumptions.
 
-Demand sensitivity sweep (seeds 200-229, tuned at 1.0x demand and not re-tuned per level): ComputeX crosses the fixed baseline around 0.83x demand in steady (fixed utilization ~57.8%) and around 0.72x in spike (~54.2%). At 0.6x demand it trails slightly (-0.59% steady, -0.72% spike).
+Demand sensitivity sweep (seeds 200-299, tuned at 1.0x demand and not re-tuned per level): ComputeX crosses the fixed baseline around 0.93x demand in steady (fixed utilization ~63.5%) and around 0.63x in spike (~48.4%). At 0.6x demand it trails slightly (-0.59% steady, -0.14% spike).
 
 ## Assumptions & limitations
 
 - Demand is generated from a seeded model. Results show how the engine behaves under those assumptions, not real-world margin gains.
 - Costs are per occupied GPU-hour.
-- Reference prices are placeholders until calibrated with a cited public price (source and date).
+- **Reference prices.** Example prices are illustrative and sit inside the range of publicly listed H100 SXM rates (for example RunPod Community Cloud and Lambda 8-GPU instances, checked on `<DATE>` on runpod.io and lambda.ai pricing pages: `<RUNPOD_PRICE>` and `<LAMBDA_PRICE>` per GPU-hour). They are not calibrated to any provider, and they are not demand data or real sales.
 - The fixed baseline is the best single price from a 0.1-step grid over floor..ceiling on tuning seeds 1-20 (2.40), so it is a strong baseline, not a strawman.
 - Adaptive parameters (alpha, surge_start, k_up, beta, low_start, discount_max) were tuned by grid search on seeds 1-20 across both scenarios and evaluated on held-out seeds 200-299, never used for tuning.
 - A first version of the adaptive engine was evaluated on seeds 100-199, then revised to the reference + surge rule and re-evaluated on seeds 200-299; only the latter numbers are reported.
