@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ComputeX — Simulador de pricing</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Encabezado: título, escenario activo, seed y aviso de demanda simulada -->
+  <header class="header">
+    <h1>ComputeX</h1>
+    <p class="header-meta">
+      Escenario: <strong id="scenario-label">—</strong>
+      · Seed: <strong id="seed-label">—</strong>
+    </p>
+    <span class="badge" id="simulated-badge">Demanda simulada</span>
+  </header>
+
+  <main>
+    <!-- Tabs para cambiar entre los dos escenarios -->
+    <nav class="tabs" aria-label="Escenarios">
+      <button type="button" class="tab" data-scenario="estable" aria-pressed="true">Estable</button>
+      <button type="button" class="tab" data-scenario="pico" aria-pressed="false">Pico</button>
+    </nav>
+
+    <!-- Zona de gráficos: 3 paneles (demanda, precio, ocupación) -->
+    <section class="charts" aria-label="Gráficos">
+      <div class="chart-panel" id="chart-demand">
+        <h2>Demanda</h2>
+        <div class="chart-container" data-chart="demand">TODO: gráfico de demanda</div>
+      </div>
+      <div class="chart-panel" id="chart-price">
+        <h2>Precio</h2>
+        <div class="chart-container" data-chart="price">TODO: gráfico de precio</div>
+      </div>
+      <div class="chart-panel" id="chart-occupancy">
+        <h2>Ocupación</h2>
+        <div class="chart-container" data-chart="occupied">TODO: gráfico de ocupación</div>
+      </div>
+    </section>
+
+    <!-- Tarjetas comparativas por estrategia -->
+    <section class="strategies" aria-label="Estrategias">
+      <article class="strategy-card" id="strategy-fixed">
+        <h2>Precio fijo</h2>
+        <dl>
+          <dt>Plata que queda</dt>
+          <dd id="fixed-margin">—</dd>
+          <dt>GPUs ocupadas</dt>
+          <dd id="fixed-utilization">—</dd>
+          <dt>Pedidos rechazados</dt>
+          <dd id="fixed-rejected">—</dd>
+        </dl>
+      </article>
+
+      <article class="strategy-card" id="strategy-computex">
+        <h2>ComputeX (adaptativo)</h2>
+        <dl>
+          <dt>Plata que queda</dt>
+          <dd id="computex-margin">—</dd>
+          <dt>GPUs ocupadas</dt>
+          <dd id="computex-utilization">—</dd>
+          <dt>Pedidos rechazados</dt>
+          <dd id="computex-rejected">—</dd>
+        </dl>
+      </article>
+    </section>
+
+    <!-- Explicación de los movimientos de precio del adaptativo -->
+    <section class="price-changes" aria-label="Por qué se movió el precio">
+      <h2>Por qué se movió el precio</h2>
+      <ul id="price-changes-list"></ul>
+    </section>
+  </main>
+
+  <!-- data.js se carga con <script> (no fetch) para poder abrir con doble click -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
