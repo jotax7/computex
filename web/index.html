@@ -128,22 +128,6 @@
       <!-- Conditional one-line note generated from the chart run -->
       <p class="cards-note" id="cards-note" hidden>Higher margin per GPU-hour, at lower volume</p>
 
-      <!-- Slim headroom gauge (hidden when the hindsight benchmark is not tight) -->
-      <div class="headroom" id="headroom" hidden>
-        <div class="headroom-head">
-          <span class="headroom-title">Headroom captured</span>
-          <span class="headroom-label" id="headroom-label">—</span>
-        </div>
-        <div class="headroom-track" id="headroom-track" title="Hindsight benchmark: same operator limits, but it knows every future request and each customer's maximum price. A heuristic reference, not a proven optimum.">
-          <div class="headroom-fill" id="headroom-fill"></div>
-          <div class="headroom-marker" id="headroom-marker"></div>
-        </div>
-        <div class="headroom-ends">
-          <span>Fixed price</span>
-          <span>Hindsight benchmark</span>
-        </div>
-      </div>
-
       <!-- Chart block: 3 stacked SVG panels, play controls, tooltip and price bubble -->
       <section class="chart-card" aria-label="Week overview">
         <div class="chart-header">
@@ -213,6 +197,7 @@
                 <tbody id="details-body"></tbody>
               </table>
             </div>
+            <p class="details-note details-footnote">Perfect-foresight benchmark: it knows each customer's maximum price, which no forecaster can know. Shown for reference, not as a target.</p>
           </div>
         </details>
       </section>

@@ -159,10 +159,6 @@
     computexIdle: document.getElementById("computex-idle"),
     computexLeft: document.getElementById("computex-left"),
     cardsNote: document.getElementById("cards-note"),
-    headroom: document.getElementById("headroom"),
-    headroomLabel: document.getElementById("headroom-label"),
-    headroomFill: document.getElementById("headroom-fill"),
-    headroomMarker: document.getElementById("headroom-marker"),
     sweepTakeaway: document.getElementById("sweep-takeaway"),
     sweepChart: document.getElementById("sweep-chart"),
     svg: document.getElementById("chart"),
@@ -351,29 +347,6 @@
     // Show the trade-off note only when profit is up and utilization is down.
     const showNote = cx.margin > fixed.margin && cx.utilization < fixed.utilization;
     refs.cardsNote.hidden = !showNote;
-  }
-
-  function renderHeadroom(scenarioData) {
-    const agg = scenarioData.aggregate;
-    // Hide the gauge when the hindsight benchmark is missing or not tight.
-    if (
-      !agg ||
-      !agg.hindsight ||
-      agg.benchmark_not_tight ||
-      agg.headroom_captured === null ||
-      agg.headroom_captured === undefined
-    ) {
-      refs.headroom.hidden = true;
-      return;
-    }
-    const captured = agg.headroom_captured;
-    const position = Math.max(0, Math.min(1, captured));
-    refs.headroom.hidden = false;
-    refs.headroomLabel.textContent =
-      "ComputeX captures " + (captured * 100).toFixed(1).replace(/\.0$/, "") +
-      "% of the headroom";
-    refs.headroomFill.style.width = (position * 100).toFixed(1) + "%";
-    refs.headroomMarker.style.left = (position * 100).toFixed(1) + "%";
   }
 
   // ============================================================
@@ -1382,7 +1355,6 @@
 
     renderHeadline(scenarioData);
     renderCards(scenarioData);
-    renderHeadroom(scenarioData);
     renderMoves(scenarioData);
     buildChart(scenarioData);
     renderSweep(scenarioData);
