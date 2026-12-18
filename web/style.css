@@ -1,7 +1,7 @@
-/* Solo variables CSS y reset mínimo. El diseño viene después. */
+/* CSS variables and minimal reset only. Visual design comes later. */
 
 :root {
-  /* Colores */
+  /* Colors */
   --color-bg: #ffffff;
   --color-text: #1a1a1a;
   --color-muted: #666666;
@@ -9,24 +9,24 @@
   --color-accent: #2563eb;
   --color-accent-text: #ffffff;
 
-  /* Tipografía */
+  /* Typography */
   --font-base: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-size-base: 16px;
   --font-size-small: 14px;
   --font-size-large: 24px;
 
-  /* Espaciado */
+  /* Spacing */
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 16px;
   --space-lg: 24px;
   --space-xl: 32px;
 
-  /* Bordes */
+  /* Borders */
   --radius: 8px;
 }
 
-/* Reset mínimo */
+/* Minimal reset */
 *,
 *::before,
 *::after {

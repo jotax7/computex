@@ -83,10 +83,10 @@ README.md
 
 | Scenario | Strategy | Profit after costs | GPU utilization | Rejected requests |
 | --- | --- | --- | --- | --- |
-| Estable | Fixed price | TBD | TBD | TBD |
-| Estable | ComputeX | TBD | TBD | TBD |
-| Pico | Fixed price | TBD | TBD | TBD |
-| Pico | ComputeX | TBD | TBD | TBD |
+| Steady | Fixed price | TBD | TBD | TBD |
+| Steady | ComputeX | TBD | TBD | TBD |
+| Spike | Fixed price | TBD | TBD | TBD |
+| Spike | ComputeX | TBD | TBD | TBD |
 
 <!-- TODO: fill from `python -m computex build` output once the engine is done -->
 

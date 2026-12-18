@@ -1,49 +1,50 @@
-"""Estrategias de pricing intercambiables.
+"""Interchangeable pricing strategies.
 
-Un Pricer solo puede mirar la hora actual t y el HistoryView (pasado +
-ocupación actual). El simulador usa exactamente el mismo código para
-ambas estrategias; lo único que cambia es el objeto Pricer.
+A Pricer may only look at the current hour t and the HistoryView
+(past + current occupancy). The simulator runs the exact same code for
+both strategies; only the Pricer object changes.
 """
 
 from typing import Protocol
 
+from .config import Config
 from .models import HistoryView, PriceDecision
 
 
 class Pricer(Protocol):
-    """Interfaz que debe cumplir toda estrategia de precio."""
+    """Interface every pricing strategy must satisfy."""
 
     def price(self, t: int, history: HistoryView) -> PriceDecision:
-        """Decide el precio por GPU-hora para la hora t."""
+        """Decide the per-GPU-hour price for hour t."""
         ...
 
 
 class FixedPricer:
-    """Estrategia de precio fijo: siempre cobra config.fixed_price."""
+    """Fixed-price strategy: always charges config.fixed_price."""
 
-    def __init__(self, config) -> None:
-        # Se guarda la config para leer fixed_price cuando se implemente.
+    def __init__(self, config: Config) -> None:
+        # Store the config to read fixed_price.
         self.config = config
 
     def price(self, t: int, history: HistoryView) -> PriceDecision:
-        """PENDIENTE: devolverá PriceDecision(config.fixed_price, ...)."""
-        raise NotImplementedError("FixedPricer.price está pendiente de implementar")
+        """Return the constant fixed price with a stable reason string."""
+        return PriceDecision(price=self.config.fixed_price, reason="fixed reference price")
 
 
 class AdaptivePricer:
-    """Estrategia adaptativa: ajusta el precio según la demanda observada.
+    """Adaptive strategy: adjusts price based on observed demand.
 
-    Qué hará cuando se implemente:
-    - Usar solo `history` (sin ver el futuro ni max_price).
-    - Moverse entre config.floor y config.ceiling.
-    - Limitar cada cambio a config.max_step_pct por hora.
-    - Devolver un `reason` explicando el movimiento para la web.
+    What it will do when implemented (step 3):
+    - Use only `history` (never future requests or max_price).
+    - Stay between config.floor and config.ceiling.
+    - Limit each hourly change to config.max_step_pct.
+    - Return a `reason` explaining each move for the web page.
     """
 
-    def __init__(self, config) -> None:
-        # Se guarda la config para leer floor, ceiling y max_step_pct.
+    def __init__(self, config: Config) -> None:
+        # Store the config to read floor, ceiling and max_step_pct.
         self.config = config
 
     def price(self, t: int, history: HistoryView) -> PriceDecision:
-        """PENDIENTE: calculará el precio adaptativo y su motivo."""
-        raise NotImplementedError("AdaptivePricer.price está pendiente de implementar")
+        """PENDING: will compute the adaptive price and its reason."""
+        raise NotImplementedError("AdaptivePricer.price is pending implementation")

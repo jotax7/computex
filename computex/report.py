@@ -1,61 +1,64 @@
-"""Generación del archivo web/data.js que consume la pantalla web.
+"""Generation of the web/data.js file consumed by the web page.
 
-Por ahora produce DATOS DE RELLENO (placeholder) con el esquema final,
-para que la web ya renderice algo mientras el simulador está pendiente.
+Fixed-price data comes from the real simulator. Until AdaptivePricer
+exists, the "computex" strategy copies the fixed data and is flagged
+with placeholder: true so the UI keeps rendering unchanged.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from .config import Config
+from .demand import generate_requests
+from .pricers import FixedPricer
+from .sim import run
 
-# Ruta a web/data.js calculada desde la ubicación de este archivo,
-# así funciona sin importar desde qué directorio se ejecute el comando.
+# Path to web/data.js computed from this file's location, so it works
+# regardless of the working directory the command is run from.
 WEB_DATA_PATH = Path(__file__).resolve().parent.parent / "web" / "data.js"
 
-
-def _placeholder_series(hours: int, seed: int, offset: int) -> tuple[list[int], list[int], list[int]]:
-    """Inventa series planas/simples de demanda, precio y ocupación.
-
-    Son datos de relleno: no salen de ninguna simulación real.
-    """
-    demand = [8 + ((h + seed + offset) % 5) for h in range(hours)]
-    price = [round(3.0 + 0.01 * ((h + offset) % 3), 2) for h in range(hours)]
-    occupied = [min(16, 6 + ((h + seed + offset) % 7)) for h in range(hours)]
-    return demand, price, occupied
+SCENARIOS = ("steady", "spike")
 
 
-def _placeholder_scenario(config: Config, offset: int, with_changes: bool) -> dict:
-    """Arma el diccionario de un escenario con datos de relleno."""
-    hours = list(range(config.horizon_hours))
-    demand, price, occupied = _placeholder_series(config.horizon_hours, config.seed, offset)
-
-    fixed = {
-        "price": [config.fixed_price] * config.horizon_hours,
-        "occupied": occupied,
-        "margin": 1234.5,  # PLACEHOLDER, inventado
-        "utilization": 0.55,  # PLACEHOLDER, inventado
-        "rejected": 12,  # PLACEHOLDER, inventado
+def _strategy_payload(result) -> dict:
+    """Convert a RunResult into the strategy dict used by web/data.js."""
+    return {
+        "price": list(result.price),
+        "occupied": list(result.occupied),
+        "margin": round(result.margin, 2),
+        "utilization": round(result.utilization, 4),
+        "rejected": result.rejected,
     }
+
+
+def _scenario_payload(config: Config) -> dict:
+    """Run the fixed strategy for one scenario and build its payload."""
+    # The caller passes a config already scoped to one scenario.
+    requests = generate_requests(config)
+    fixed_result = run(config, requests, FixedPricer(config))
+
+    fixed = _strategy_payload(fixed_result)
+
+    # PENDING (step 3): compute AdaptivePricer with the same requests.
+    # For now, copy the fixed data and flag only this strategy as placeholder.
     computex = {
-        "price": price,
-        "occupied": occupied,
-        "margin": 1500.0,  # PLACEHOLDER, inventado
-        "utilization": 0.61,  # PLACEHOLDER, inventado
-        "rejected": 9,  # PLACEHOLDER, inventado
-        "price_changes": [],
+        **_strategy_payload(fixed_result),
+        "price_changes": [
+            {
+                "hour": change.hour,
+                "from": change.from_price,
+                "to": change.to_price,
+                "reason": change.reason,
+            }
+            for change in fixed_result.price_changes
+        ],
+        "placeholder": True,
     }
-
-    # Cambios de precio de ejemplo para la sección "por qué se movió el precio".
-    if with_changes:
-        computex["price_changes"] = [
-            {"hour": 10, "from": 3.0, "to": 3.3, "reason": "PLACEHOLDER: demanda de relleno"},
-            {"hour": 40, "from": 3.3, "to": 3.0, "reason": "PLACEHOLDER: vuelve al precio base"},
-        ]
 
     return {
-        "hours": hours,
-        "demand": demand,
+        "hours": list(fixed_result.hours),
+        "demand": list(fixed_result.demand),
         "strategies": {
             "fixed": fixed,
             "computex": computex,
@@ -64,24 +67,26 @@ def _placeholder_scenario(config: Config, offset: int, with_changes: bool) -> di
 
 
 def build_data(config: Config) -> dict:
-    """Construye el diccionario completo que se serializa en web/data.js."""
+    """Build the full dictionary serialized into web/data.js."""
+    scenarios = {}
+    for scenario in SCENARIOS:
+        # Each scenario gets its own config copy with that scenario name.
+        scenario_config = replace(config, scenario=scenario)
+        scenarios[scenario] = _scenario_payload(scenario_config)
+
     return {
         "meta": {
             "seed": config.seed,
-            "scenarios": ["estable", "pico"],
+            "scenarios": list(SCENARIOS),
             "simulated": True,
-            "placeholder": True,
         },
-        "scenarios": {
-            "estable": _placeholder_scenario(config, offset=0, with_changes=True),
-            "pico": _placeholder_scenario(config, offset=3, with_changes=False),
-        },
+        "scenarios": scenarios,
     }
 
 
 def write_data_js(data: dict, path: Path = WEB_DATA_PATH) -> Path:
-    """Escribe `window.DATA = {...};` en el archivo indicado."""
+    """Write `window.DATA = {...};` to the given file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    contenido = "window.DATA = " + json.dumps(data, ensure_ascii=False) + ";\n"
-    path.write_text(contenido, encoding="utf-8")
+    content = "window.DATA = " + json.dumps(data, ensure_ascii=False) + ";\n"
+    path.write_text(content, encoding="utf-8")
     return path

@@ -1,19 +1,19 @@
-// app.js: lee window.DATA (definido por data.js) y rellena la página.
-// Sin frameworks, solo JavaScript vanilla.
+// app.js: reads window.DATA (defined by data.js) and fills the page.
+// No frameworks, plain vanilla JavaScript.
 
 (function () {
   "use strict";
 
-  // Si data.js no se cargó, no hay nada que mostrar.
+  // If data.js did not load, there is nothing to show.
   if (!window.DATA) {
-    console.error("No se encontró window.DATA (revisá que data.js esté junto a index.html)");
+    console.error("window.DATA not found (check that data.js sits next to index.html)");
     return;
   }
 
   const DATA = window.DATA;
-  let currentScenario = DATA.meta.scenarios[0]; // escenario activo al abrir
+  let currentScenario = DATA.meta.scenarios[0]; // scenario active on load
 
-  // Formateo simple de números para mostrar en las tarjetas.
+  // Simple number formatting for the cards.
   function formatMoney(value) {
     return "$" + Number(value).toFixed(2);
   }
@@ -22,7 +22,7 @@
     return Math.round(Number(value) * 100) + "%";
   }
 
-  // Actualiza el encabezado: escenario activo y seed.
+  // Update the header: active scenario and seed.
   function renderHeader() {
     document.getElementById("scenario-label").textContent = currentScenario;
     document.getElementById("seed-label").textContent = DATA.meta.seed;
@@ -30,22 +30,22 @@
     badge.hidden = !DATA.meta.simulated;
   }
 
-  // Rellena las tarjetas de cada estrategia con las cifras del escenario activo.
+  // Fill each strategy's cards with the active scenario's numbers.
   function renderCards(scenarioData) {
     const strategies = scenarioData.strategies;
 
-    // Estrategia de precio fijo.
+    // Fixed-price strategy.
     document.getElementById("fixed-margin").textContent = formatMoney(strategies.fixed.margin);
     document.getElementById("fixed-utilization").textContent = formatPercent(strategies.fixed.utilization);
     document.getElementById("fixed-rejected").textContent = strategies.fixed.rejected;
 
-    // Estrategia adaptativa ComputeX.
+    // ComputeX adaptive strategy.
     document.getElementById("computex-margin").textContent = formatMoney(strategies.computex.margin);
     document.getElementById("computex-utilization").textContent = formatPercent(strategies.computex.utilization);
     document.getElementById("computex-rejected").textContent = strategies.computex.rejected;
   }
 
-  // Rellena la lista "por qué se movió el precio".
+  // Fill the "why the price moved" list.
   function renderPriceChanges(scenarioData) {
     const list = document.getElementById("price-changes-list");
     list.innerHTML = "";
@@ -53,7 +53,7 @@
 
     if (changes.length === 0) {
       const item = document.createElement("li");
-      item.textContent = "Sin cambios de precio en este escenario.";
+      item.textContent = "No price changes in this scenario.";
       list.appendChild(item);
       return;
     }
@@ -61,18 +61,18 @@
     changes.forEach(function (change) {
       const item = document.createElement("li");
       item.textContent =
-        "Hora " + change.hour + ": $" + change.from + " → $" + change.to + " — " + change.reason;
+        "Hour " + change.hour + ": $" + change.from + " → $" + change.to + " — " + change.reason;
       list.appendChild(item);
     });
   }
 
-  // TODO: dibujar los 3 gráficos (demanda, precio, ocupación) usando
-  // scenarioData.hours y las series de scenarioData.strategies.
+  // TODO: draw the 3 charts (demand, price, occupancy) using
+  // scenarioData.hours and the series in scenarioData.strategies.
   function renderCharts(scenarioData) {
-    // Por ahora solo dejamos los contenedores vacíos con su TODO.
+    // For now the chart containers stay as TODO placeholders.
   }
 
-  // Renderiza todo lo que depende del escenario activo.
+  // Render everything that depends on the active scenario.
   function render() {
     const scenarioData = DATA.scenarios[currentScenario];
     renderHeader();
@@ -81,13 +81,13 @@
     renderCharts(scenarioData);
   }
 
-  // Conecta los botones de tabs: al hacer click cambia el escenario activo.
+  // Wire up the tab buttons: clicking one switches the active scenario.
   function setupTabs() {
     const tabs = document.querySelectorAll(".tab");
     tabs.forEach(function (tab) {
       tab.addEventListener("click", function () {
         currentScenario = tab.dataset.scenario;
-        // Marca visualmente cuál tab está activo.
+        // Visually mark which tab is active.
         tabs.forEach(function (other) {
           other.setAttribute("aria-pressed", String(other === tab));
         });

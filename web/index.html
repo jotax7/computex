@@ -1,80 +1,80 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ComputeX — Simulador de pricing</title>
+  <title>ComputeX — Pricing simulator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Encabezado: título, escenario activo, seed y aviso de demanda simulada -->
+  <!-- Header: title, active scenario, seed and simulated-demand badge -->
   <header class="header">
     <h1>ComputeX</h1>
     <p class="header-meta">
-      Escenario: <strong id="scenario-label">—</strong>
+      Scenario: <strong id="scenario-label">—</strong>
       · Seed: <strong id="seed-label">—</strong>
     </p>
-    <span class="badge" id="simulated-badge">Demanda simulada</span>
+    <span class="badge" id="simulated-badge">Simulated demand</span>
   </header>
 
   <main>
-    <!-- Tabs para cambiar entre los dos escenarios -->
-    <nav class="tabs" aria-label="Escenarios">
-      <button type="button" class="tab" data-scenario="estable" aria-pressed="true">Estable</button>
-      <button type="button" class="tab" data-scenario="pico" aria-pressed="false">Pico</button>
+    <!-- Tabs to switch between the two scenarios -->
+    <nav class="tabs" aria-label="Scenarios">
+      <button type="button" class="tab" data-scenario="steady" aria-pressed="true">Steady</button>
+      <button type="button" class="tab" data-scenario="spike" aria-pressed="false">Spike</button>
     </nav>
 
-    <!-- Zona de gráficos: 3 paneles (demanda, precio, ocupación) -->
-    <section class="charts" aria-label="Gráficos">
+    <!-- Chart area: 3 panels (demand, price, occupancy) -->
+    <section class="charts" aria-label="Charts">
       <div class="chart-panel" id="chart-demand">
-        <h2>Demanda</h2>
-        <div class="chart-container" data-chart="demand">TODO: gráfico de demanda</div>
+        <h2>Demand</h2>
+        <div class="chart-container" data-chart="demand">TODO: demand chart</div>
       </div>
       <div class="chart-panel" id="chart-price">
-        <h2>Precio</h2>
-        <div class="chart-container" data-chart="price">TODO: gráfico de precio</div>
+        <h2>Price</h2>
+        <div class="chart-container" data-chart="price">TODO: price chart</div>
       </div>
       <div class="chart-panel" id="chart-occupancy">
-        <h2>Ocupación</h2>
-        <div class="chart-container" data-chart="occupied">TODO: gráfico de ocupación</div>
+        <h2>Occupancy</h2>
+        <div class="chart-container" data-chart="occupied">TODO: occupancy chart</div>
       </div>
     </section>
 
-    <!-- Tarjetas comparativas por estrategia -->
-    <section class="strategies" aria-label="Estrategias">
+    <!-- Comparison cards per strategy -->
+    <section class="strategies" aria-label="Strategies">
       <article class="strategy-card" id="strategy-fixed">
-        <h2>Precio fijo</h2>
+        <h2>Fixed price</h2>
         <dl>
-          <dt>Plata que queda</dt>
+          <dt>Profit after costs</dt>
           <dd id="fixed-margin">—</dd>
-          <dt>GPUs ocupadas</dt>
+          <dt>GPUs occupied</dt>
           <dd id="fixed-utilization">—</dd>
-          <dt>Pedidos rechazados</dt>
+          <dt>Rejected requests</dt>
           <dd id="fixed-rejected">—</dd>
         </dl>
       </article>
 
       <article class="strategy-card" id="strategy-computex">
-        <h2>ComputeX (adaptativo)</h2>
+        <h2>ComputeX (adaptive)</h2>
         <dl>
-          <dt>Plata que queda</dt>
+          <dt>Profit after costs</dt>
           <dd id="computex-margin">—</dd>
-          <dt>GPUs ocupadas</dt>
+          <dt>GPUs occupied</dt>
           <dd id="computex-utilization">—</dd>
-          <dt>Pedidos rechazados</dt>
+          <dt>Rejected requests</dt>
           <dd id="computex-rejected">—</dd>
         </dl>
       </article>
     </section>
 
-    <!-- Explicación de los movimientos de precio del adaptativo -->
-    <section class="price-changes" aria-label="Por qué se movió el precio">
-      <h2>Por qué se movió el precio</h2>
+    <!-- Explanation of adaptive price moves -->
+    <section class="price-changes" aria-label="Why the price moved">
+      <h2>Why the price moved</h2>
       <ul id="price-changes-list"></ul>
     </section>
   </main>
 
-  <!-- data.js se carga con <script> (no fetch) para poder abrir con doble click -->
+  <!-- data.js is loaded with <script> (no fetch) so the page opens by double click -->
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

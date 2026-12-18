@@ -1,7 +1,7 @@
-"""Modelos de datos compartidos por todo el simulador.
+"""Data models shared across the simulator.
 
-Todas las dataclasses son frozen (inmutables) para evitar efectos
-colaterales entre módulos. Las series se guardan como tuplas.
+All dataclasses are frozen (immutable) to avoid side effects between
+modules. Series are stored as tuples.
 """
 
 from dataclasses import dataclass
@@ -9,54 +9,56 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Request:
-    """Una solicitud de alquiler de GPUs simulada."""
+    """A simulated request to rent GPUs."""
 
-    arrival_hour: int  # hora (ventana de 1h) en la que llega la solicitud
-    duration_h: int  # cuántas horas quiere las GPUs
-    max_price: float  # lo máximo que el cliente está dispuesto a pagar por GPU-hora
+    arrival_hour: int  # hour (1h window) when the request arrives
+    duration_h: int  # how many hours the customer wants the GPUs
+    max_price: float  # highest price per GPU-hour the customer will pay
 
 
 @dataclass(frozen=True)
 class PriceDecision:
-    """Resultado de consultar a un pricer en una hora t."""
+    """Result of asking a pricer for hour t."""
 
-    price: float  # precio por GPU-hora decidido para esa hora
-    reason: str  # explicación legible de por qué se eligió ese precio
+    price: float  # price per GPU-hour decided for that hour
+    reason: str  # human-readable explanation of why that price was chosen
 
 
 @dataclass(frozen=True)
 class HistoryView:
-    """Lo único que el host sabría hasta el momento t.
+    """Only what the host could know at time t.
 
-    Es una vista "sin look-ahead": solo contiene información pasada y
-    el estado actual de ocupación. NUNCA incluye solicitudes futuras ni
-    el max_price de los clientes (el host no conoce cuánto pagarían).
+    This is a no-look-ahead view: it contains past information and the
+    current occupancy state only. It NEVER includes future requests or
+    any customer's max_price (the host does not know what they would pay).
     """
 
-    arrivals_by_hour: tuple[int, ...]  # llegadas totales por cada hora pasada
-    rejections_by_hour: tuple[int, ...]  # rechazos por cada hora pasada
-    occupied_now: int  # GPUs ocupadas en este instante t
+    arrivals_by_hour: tuple[int, ...]  # total arrivals for each past hour
+    rejections_by_hour: tuple[int, ...]  # rejections for each past hour
+    occupied_now: int  # GPUs occupied at this instant t
 
 
 @dataclass(frozen=True)
 class PriceChange:
-    """Registro de un cambio de precio para mostrarlo en la web."""
+    """Record of a price change, shown on the web page."""
 
-    hour: int  # hora en la que ocurrió el cambio
-    from_price: float  # precio anterior
-    to_price: float  # precio nuevo
-    reason: str  # motivo del cambio
+    hour: int  # hour when the change happened
+    from_price: float  # previous price
+    to_price: float  # new price
+    reason: str  # reason for the change
 
 
 @dataclass(frozen=True)
 class RunResult:
-    """Resultado completo de simular una estrategia sobre un escenario."""
+    """Complete result of simulating one strategy on one scenario."""
 
-    hours: tuple[int, ...]  # horas de la simulación (0..horizon_hours-1)
-    price: tuple[float, ...]  # precio por hora
-    occupied: tuple[int, ...]  # GPUs ocupadas por hora
-    demand: tuple[int, ...]  # solicitudes (o GPUs demandadas) por hora
-    margin: float  # plata que queda (ingresos - costos)
-    utilization: float  # fracción de GPUs ocupadas en promedio (0..1)
-    rejected: int  # cantidad total de pedidos rechazados
-    price_changes: tuple[PriceChange, ...]  # cambios de precio registrados
+    hours: tuple[int, ...]  # simulation hours (0..horizon_hours-1)
+    price: tuple[float, ...]  # price per hour
+    occupied: tuple[int, ...]  # GPUs occupied per hour
+    demand: tuple[int, ...]  # arriving requests per hour
+    margin: float  # profit after costs (revenue - costs inside horizon)
+    utilization: float  # average fraction of GPUs occupied (0..1)
+    rejected: int  # total rejected requests
+    rejected_price: int  # requests rejected because price > max_price
+    rejected_capacity: int  # requests rejected because no GPU was free
+    price_changes: tuple[PriceChange, ...]  # recorded price changes

@@ -1,37 +1,83 @@
-"""Punto de entrada de la CLI: `python -m computex <comando>`."""
+"""CLI entry point: `python -m computex <command>`."""
 
 import argparse
+import json
 from dataclasses import replace
+from pathlib import Path
 
 from .config import Config
-from .report import build_data, write_data_js
+from .demand import generate_requests
+from .pricers import FixedPricer
+from .report import SCENARIOS, build_data, write_data_js
+from .sim import run
+
+# Default path for the JSON written by the `run` subcommand.
+DEFAULT_RUN_OUT = Path(__file__).resolve().parent.parent / "data" / "run.json"
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parsea argumentos y ejecuta el subcomando elegido."""
-    parser = argparse.ArgumentParser(prog="python -m computex", description="Simulador de pricing ComputeX")
+    """Parse arguments and execute the chosen subcommand."""
+    parser = argparse.ArgumentParser(prog="python -m computex", description="ComputeX pricing simulator")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Subcomando `build`: genera web/data.js (por ahora con datos de relleno).
-    build_parser = subparsers.add_parser("build", help="genera web/data.js")
-    build_parser.add_argument("--seed", type=int, default=None, help="semilla de la simulación")
+    # `build`: generates web/data.js.
+    build_parser = subparsers.add_parser("build", help="generate web/data.js")
+    build_parser.add_argument("--seed", type=int, default=None, help="simulation seed")
 
-    # Subcomando `run`: queda preparado para cuando el simulador exista.
-    subparsers.add_parser("run", help="corre la simulación (pendiente)")
+    # `run`: runs one scenario/strategy and prints metrics.
+    run_parser = subparsers.add_parser("run", help="run one scenario and print metrics")
+    run_parser.add_argument("--scenario", choices=SCENARIOS, default="steady")
+    run_parser.add_argument("--seed", type=int, default=None)
+    run_parser.add_argument("--strategy", choices=["fixed", "computex"], default="fixed")
+    run_parser.add_argument("--out", type=Path, default=DEFAULT_RUN_OUT, help="JSON output path")
 
     args = parser.parse_args(argv)
 
     if args.command == "build":
         config = Config()
-        # Si se pasó --seed, se reemplaza solo ese campo de la config.
         if args.seed is not None:
+            # Replace only the seed field of the frozen config.
             config = replace(config, seed=args.seed)
         path = write_data_js(build_data(config))
-        print(f"Escrito {path} (datos de relleno, seed={config.seed})")
+        print(f"Wrote {path} (seed={config.seed})")
         return 0
 
     if args.command == "run":
-        print("pendiente")
+        if args.strategy != "fixed":
+            print("computex strategy is pending (AdaptivePricer not implemented yet)")
+            return 1
+        config = Config(scenario=args.scenario)
+        if args.seed is not None:
+            config = replace(config, seed=args.seed)
+        requests = generate_requests(config)
+        result = run(config, requests, FixedPricer(config))
+
+        # Write the full result (series + metrics) as JSON.
+        payload = {
+            "scenario": config.scenario,
+            "strategy": args.strategy,
+            "seed": config.seed,
+            "margin": round(result.margin, 2),
+            "utilization": round(result.utilization, 4),
+            "rejected": result.rejected,
+            "rejected_price": result.rejected_price,
+            "rejected_capacity": result.rejected_capacity,
+            "hours": list(result.hours),
+            "price": list(result.price),
+            "occupied": list(result.occupied),
+            "demand": list(result.demand),
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+        print(f"scenario: {config.scenario}  strategy: {args.strategy}  seed: {config.seed}")
+        print(f"profit after costs: {result.margin:.2f}")
+        print(f"utilization: {result.utilization:.4f}")
+        print(
+            f"rejected: {result.rejected} "
+            f"(price: {result.rejected_price}, capacity: {result.rejected_capacity})"
+        )
+        print(f"Wrote {args.out}")
         return 0
 
     return 1
