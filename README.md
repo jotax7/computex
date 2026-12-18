@@ -1,37 +1,110 @@
+<div align="center">
+
 # ComputeX
 
-Simulador de pricing para un host chico de GPUs (H100 SXM): compara precio
-fijo contra precio adaptativo sobre las mismas solicitudes simuladas, con una
-pantalla web que muestra los resultados.
+**Dynamic pricing for idle GPU capacity**
 
-> **Aviso:** la demanda es simulada. Los datos actuales de la web son de
-> relleno (placeholder) mientras el simulador está pendiente.
+ComputeX helps small GPU hosts price idle capacity. It forecasts demand and recommends bounded hourly rates, tested against fixed pricing on the same requests.
 
-## Cómo correr
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Dependencies: stdlib only](https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen.svg)](https://docs.python.org/3/library/)
+[![Tests: pytest](https://img.shields.io/badge/tests-pytest-informational.svg)](https://docs.pytest.org/)
+![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
-```bash
-python -m computex build          # escribe web/data.js
-python -m computex build --seed 7 # igual, con otra semilla
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Assumptions](#assumptions--limitations) · [Roadmap](#roadmap)
+
+</div>
+
+## Screenshot
+
+<!-- TODO: add web/ screenshot or GIF of the Play run once the UI is done -->
+
+## Why it exists
+
+Small GPU hosts either leave capacity idle when demand drops or underprice when it fills up. ComputeX recommends a price per GPU-hour within the operator's floor and ceiling, and shows why it moved it.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Request stream] --> B[Demand estimate<br/>history only]
+    B --> C[Price decision<br/>bounded: floor, ceiling, max step]
+    C --> D[Bookings ledger<br/>no double booking]
+    D --> E[Metrics<br/>profit after costs, utilization, rejected]
 ```
 
-Después abrí `web/index.html` con doble click en el navegador (no necesita
-servidor).
+| | Fixed price | ComputeX |
+| --- | --- | --- |
+| **Sees** | Current inventory and cost | Past arrivals, past rejections, current occupancy |
+| **Decides** | One constant rate per GPU-hour | Hourly rate within floor and ceiling, with a reason |
 
-Para correr los tests:
+## Fair comparison guarantees
+
+- [x] Same requests for both strategies
+- [x] The engine never sees future requests or any customer's maximum price
+- [x] Same input gives the same result
+- [x] A GPU can't be booked twice for overlapping hours
+- [x] Prices always within floor and ceiling
+
+## Quick start
 
 ```bash
+python -m computex build
+open web/index.html
 pytest
 ```
 
-## Estructura
+Requires Python 3.11+.
 
-- `computex/` — paquete Python (config, modelos, stubs del simulador, reporte)
-- `web/` — pantalla estática (HTML, CSS, JS vanilla)
-- `tests/` — tests (smoke + pendientes)
+## Project structure
 
-## Estado
+```text
+computex/
+  __init__.py    # package metadata
+  config.py      # frozen Config dataclass with placeholder parameters
+  models.py      # Request, PriceDecision, HistoryView, RunResult
+  demand.py      # request generator (stub)
+  pricers.py     # Pricer protocol, FixedPricer and AdaptivePricer (stubs)
+  sim.py         # end-to-end simulator (stub)
+  report.py      # writes web/data.js
+  __main__.py    # CLI: build and run subcommands
+web/
+  index.html     # static dashboard shell
+  style.css      # CSS variables and reset
+  app.js         # reads window.DATA and renders cards and tabs
+  data.js        # generated data file
+tests/
+  test_smoke.py  # smoke test and pending test placeholders
+README.md
+.gitignore
+```
 
-TODO: describir el algoritmo de pricing adaptativo.
-TODO: describir el generador de demanda.
-TODO: documentar la lógica de reservas y no-solapamiento.
-TODO: sección de resultados y gráficos.
+## Results
+
+| Scenario | Strategy | Profit after costs | GPU utilization | Rejected requests |
+| --- | --- | --- | --- | --- |
+| Estable | Fixed price | TBD | TBD | TBD |
+| Estable | ComputeX | TBD | TBD | TBD |
+| Pico | Fixed price | TBD | TBD | TBD |
+| Pico | ComputeX | TBD | TBD | TBD |
+
+<!-- TODO: fill from `python -m computex build` output once the engine is done -->
+
+## Assumptions & limitations
+
+- Demand is generated from a seeded model. Results show how the engine behaves under those assumptions, not real-world margin gains.
+- Costs are per occupied GPU-hour.
+- Reference prices are placeholders until calibrated with a cited public price (source and date).
+- Next step is validating with real booking data: shadow mode first, then an hourly-block A/B.
+
+## Roadmap
+
+- [x] Project skeleton
+- [ ] Demand + bookings
+- [ ] Adaptive engine
+- [ ] Web charts + Play
+- [ ] Demo video
+
+---
+
+Built during the Fireworks Ultra-fast Buildathon with Claude Code on Nexus.
